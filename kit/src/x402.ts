@@ -58,6 +58,8 @@ export async function signUsdgPayment(
   resourceUrl: string,
   account = getAccount(),
   resource?: unknown,
+  /** Chain and fallback EIP-712 domain of the token being signed. Default: the first chain's stablecoin. */
+  domain: { chainId: number; name: string; version: string } = { chainId: ROBINHOOD_CHAIN_ID, ...USDG_EIP712 },
 ): Promise<{ header: string; amountUsdg: string }> {
   const value = BigInt(req.amount ?? req.maxAmountRequired ?? "0");
   if (value <= 0n) throw new Error("Payment requirement has no amount.");
@@ -72,9 +74,9 @@ export async function signUsdgPayment(
   };
   const signature = await account.signTypedData({
     domain: {
-      name: req.extra?.name ?? USDG_EIP712.name,
-      version: req.extra?.version ?? USDG_EIP712.version,
-      chainId: ROBINHOOD_CHAIN_ID,
+      name: req.extra?.name ?? domain.name,
+      version: req.extra?.version ?? domain.version,
+      chainId: domain.chainId,
       verifyingContract: req.asset as `0x${string}`,
     },
     types: {

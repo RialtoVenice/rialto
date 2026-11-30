@@ -8,6 +8,10 @@ export type RialtoConfig = {
   veniceApiKey?: string;
   /** Which wallet signs in to Venice: "solana" (default when a Solana key exists) or "evm". */
   veniceWallet?: "solana" | "evm";
+  /** Chain the agent works on: "elysium" (default) or "solana". */
+  chain?: "elysium" | "solana";
+  /** The Rialto token on Elysium, once its address is published. */
+  elysiumToken?: string;
   defaultModel?: string;
   /** Hard ceiling, in USD, for a single `rialto agent` run. */
   agentBudgetUsd?: number;
@@ -88,4 +92,15 @@ export function requirePrivateKey(): `0x${string}` {
     throw new Error("No wallet configured. Run `rialto init` first (or set RIALTO_PRIVATE_KEY).");
   }
   return cfg.privateKey;
+}
+
+/**
+ * Chain the agent works on. Elysium by default; an install that only holds a Solana key keeps working on Solana.
+ * `rialto config chain solana|elysium` or RIALTO_CHAIN decides when both keys exist.
+ */
+export function activeChain(): "elysium" | "solana" {
+  const cfg = resolveConfig();
+  const set = process.env.RIALTO_CHAIN ?? cfg.chain;
+  if (set === "solana" || set === "elysium") return set;
+  return (cfg.solanaSecret || process.env.SOLANA_SECRET_KEY) && !cfg.privateKey ? "solana" : "elysium";
 }

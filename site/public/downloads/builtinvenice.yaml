@@ -1,6 +1,6 @@
 # Built in Venice listing for Rialto (content/projects/rialto.yaml)
 title: Rialto
-description: Venice AI agent kit on Solana. A wallet-native CLI, MCP server and budgeted reference agent that pay x402 endpoints in USDC and fund Venice inference from the same Solana keypair, signed in with ed25519. No API key, every spend capped in code before anything is signed. Open source.
+description: Venice AI agent kit on Elysium, the Layer 2 of Hyperliquid. A wallet-native CLI, MCP server and budgeted reference agent that fund Venice inference from USDC held on Elysium and pay x402 endpoints in USDC on Base, signed in with the same wallet. No API key, every spend capped in code before anything is signed. Open source.
 url: https://rialto.casa
 type: website
 category: ecosystem
@@ -8,7 +8,7 @@ tags:
   - MCP
   - x402
   - Agent
-  - Solana
+  - Elysium
 submittedBy: RialtoVenice
 socials:
   website: https://rialto.casa

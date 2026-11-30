@@ -1,7 +1,7 @@
 {
   "name": "rialto-kit",
-  "version": "0.14.0",
-  "description": "Venice AI agent kit for Robinhood Chain: wallet-native CLI, MCP server, USDG x402 payments, USDG to Venice credit bridge and a budgeted reference agent.",
+  "version": "0.15.0",
+  "description": "Venice AI agent kit on Elysium, the Layer 2 of Hyperliquid: wallet-native CLI, MCP server, USDC x402 payments, Elysium to Venice credit funding and a budgeted reference agent.",
   "license": "MIT",
   "type": "module",
   "bin": {
@@ -28,13 +28,12 @@
   "keywords": [
     "venice",
     "venice-ai",
-    "robinhood-chain",
-    "usdg",
+    "elysium",
+    "hyperliquid",
     "x402",
     "mcp",
     "agent",
     "viem",
-    "solana",
     "usdc"
   ],
   "dependencies": {

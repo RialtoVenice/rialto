@@ -8,8 +8,9 @@ import { burnRialto, chainVitals, flywheel, recentTrades, rialtoBurns, rialtoHis
 import { isAddress, type Address } from "viem";
 import { runAgent, parseToolCaps } from "./agent.js";
 import { fundVenice, bestQuote, bridgeUsdgToBase } from "./bridge.js";
-import { BASE_USDC_ADDRESS, ROBINHOOD_EXPLORER, USDG_ADDRESS } from "./chains.js";
-import { CONFIG_PATH, ensureWallet, readConfig, resolveConfig, writeConfig } from "./config.js";
+import { BASE_USDC_ADDRESS, ELYSIUM_CHAIN_ID, ELYSIUM_EXPLORER, ELYSIUM_USDC_ADDRESS, ROBINHOOD_EXPLORER, RPC_ELYSIUM, USDG_ADDRESS } from "./chains.js";
+import { activeChain, CONFIG_PATH, ensureWallet, readConfig, resolveConfig, writeConfig } from "./config.js";
+import { elyBridge, elyFund, elyQuote, elySend, elyStatus, elyToken, elyTrades, payFetchBase } from "./elysium.js";
 import { analyzeWallet, balances, chainStatus, sendUsdg } from "./hood.js";
 import { serveStdio } from "./mcp.js";
 import { findStock, stockPrice, topPools, STOCK_REGISTRY } from "./stocks.js";
@@ -24,7 +25,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const pkg = JSON.parse(readFileSync(join(here, "..", "package.json"), "utf8")) as { version: string };
 
 const program = new Command();
-program.name("rialto").description("Venice AI agent kit on Solana. Pay in USDC, think with Venice. `rialto sol --help` for the Solana side.").version(pkg.version);
+program.name("rialto").description("Venice AI agent kit on Elysium. Pay in USDC, think with Venice. `rialto ely --help` for the Elysium side.").version(pkg.version);
 
 const out = (v: unknown) => console.log(typeof v === "string" ? v : JSON.stringify(v, null, 2));
 const fail = (e: unknown) => {
@@ -451,7 +452,180 @@ program
 // ---------------------------------------------------------------------------------------------
 // Solana: the Rialto relaunch chain. Same shapes as the Robinhood Chain commands, one keypair in the same config file.
 // ---------------------------------------------------------------------------------------------
-const sol = program.command("sol").description("Rialto on Solana: wallet, balances, the Rialto mint (supply, holders, burns), trade tape, USDC and SOL transfers");
+const ely = program.command("ely").description("Rialto on Elysium (Hyperliquid's Layer 2): wallet, HYPE and USDC balances, the bridge to Base, Venice top-up, x402 payments, token reads");
+ely
+  .command("init")
+  .description("Create the wallet (or show the existing one). The private key stays in ~/.rialto/config.json")
+  .action(() => {
+    try {
+      const { address, created } = ensureWallet();
+      out(`${created ? "Created" : "Using"} wallet ${address}`);
+      out(`Config: ${CONFIG_PATH} (private key stored with mode 600; back it up)`);
+      out("");
+      out(`Fund it on Elysium (chain id ${ELYSIUM_CHAIN_ID}):`);
+      out(`  1. Send USDC (${ELYSIUM_USDC_ADDRESS}) to ${address}`);
+      out("  2. Send a little HYPE to the same address for gas (the bridge to Base is two transactions)");
+      out(`  Explorer: ${ELYSIUM_EXPLORER}/address/${address}   RPC: ${RPC_ELYSIUM}`);
+      out("");
+      out("Then `rialto ely fund 6` turns USDC on Elysium into Venice credit: Relay to Base, then Venice's x402 top-up (minimum 5 on arrival).");
+    } catch (e) {
+      fail(e);
+    }
+  });
+ely
+  .command("address")
+  .description("Print this wallet's address")
+  .action(() => {
+    try {
+      out(getAccount().address);
+    } catch (e) {
+      fail(e);
+    }
+  });
+ely
+  .command("status [address]")
+  .description("HYPE and USDC on Elysium, USDC on Base, current block (default: this wallet, with its Venice credit)")
+  .action(async (address: string | undefined) => {
+    try {
+      const status = await elyStatus(address);
+      if (!address) {
+        // The same key signs in to Venice: show the credit it holds there, best effort.
+        try {
+          const auth = veniceAuth();
+          if (auth.kind === "wallet") {
+            const b = await veniceBalance(auth);
+            return out({ ...status, venice: { signsInAs: b.walletAddress, balanceUsd: b.balanceUsd, canConsume: b.canConsume } });
+          }
+        } catch {
+          /* Venice unreachable or another auth mode: chain status alone */
+        }
+      }
+      out(status);
+    } catch (e) {
+      fail(e);
+    }
+  });
+ely
+  .command("config <key> [value]")
+  .description("Elysium settings: token (the Rialto token address). Without a value, prints the current one")
+  .action((key: string, value?: string) => {
+    try {
+      if (key !== "token") throw new Error("known keys: token");
+      const cfg = readConfig();
+      if (value === undefined) return out({ token: process.env.RIALTO_ELYSIUM_TOKEN ?? cfg.elysiumToken ?? null });
+      if (!isAddress(value)) throw new Error(`Not an EVM address: ${value}`);
+      writeConfig({ ...cfg, elysiumToken: value });
+      out(`Rialto token on Elysium set to ${value}`);
+    } catch (e) {
+      fail(e);
+    }
+  });
+ely
+  .command("token [address]")
+  .description("An ERC-20 on Elysium (default: the configured Rialto token): name, supply, share at the dead address, price and deepest pool")
+  .action(async (address: string | undefined) => {
+    try {
+      out(await elyToken(address));
+    } catch (e) {
+      fail(e);
+    }
+  });
+ely
+  .command("trades [address]")
+  .description("Recent trades of a token on its deepest Elysium pool: buys and sells, USD size, price, last hour totals")
+  .option("-l, --limit <n>", "rows", "20")
+  .action(async (address: string | undefined, o: { limit: string }) => {
+    try {
+      out(await elyTrades(address, Number(o.limit)));
+    } catch (e) {
+      fail(e);
+    }
+  });
+ely
+  .command("quote <amountUsdc>")
+  .description("What USDC on Elysium lands as on Base through Relay. A quote only, nothing is signed")
+  .action(async (amount: string) => {
+    try {
+      const { quote: _raw, ...q } = await elyQuote(Number(amount));
+      out(q);
+    } catch (e) {
+      fail(e);
+    }
+  });
+ely
+  .command("bridge <amountUsdc>")
+  .description("Move USDC from Elysium to USDC on Base (same wallet) through Relay, without topping up Venice. Needs HYPE for gas")
+  .option("--yes", "skip the confirmation line")
+  .action(async (amount: string, o: { yes?: boolean }) => {
+    try {
+      const n = Number(amount);
+      if (!Number.isFinite(n) || n <= 0) throw new Error("amount must be a positive number of USDC");
+      if (!o.yes) throw new Error(`This moves ${n} USDC from Elysium to Base through Relay. Add --yes to confirm.`);
+      out(await elyBridge(n, (m) => console.error(m)));
+    } catch (e) {
+      fail(e);
+    }
+  });
+ely
+  .command("fund <amountUsdc>")
+  .description("Turn USDC on Elysium into Venice credit: Relay to Base, then Venice's x402 top-up (minimum 5 on arrival). Needs HYPE for gas")
+  .action(async (amount: string) => {
+    try {
+      const n = Number(amount);
+      if (!Number.isFinite(n) || n < 0) throw new Error("amount must be a number of USDC (0 uses the USDC already on Base)");
+      out(await elyFund(n, (m) => console.error(m)));
+    } catch (e) {
+      fail(e);
+    }
+  });
+ely
+  .command("pay <url>")
+  .description("Fetch a URL and pay in USDC on Base if it answers 402 with that option (x402 exact scheme, signature only, the facilitator pays the gas)")
+  .option("-X, --method <method>", "HTTP method", "GET")
+  .option("-d, --data <body>", "request body")
+  .option("-H, --header <header...>", "extra headers, Name: value")
+  .option("--max <usdc>", "ceiling for this payment in USDC")
+  .option("--dry-run", "show the 402 requirements without paying")
+  .action(async (url: string, o: { method: string; data?: string; header?: string[]; max?: string; dryRun?: boolean }) => {
+    try {
+      const headers: Record<string, string> = {};
+      for (const h of o.header ?? []) { const i = h.indexOf(":"); if (i > 0) headers[h.slice(0, i).trim()] = h.slice(i + 1).trim(); }
+      const r = await payFetchBase(url, { method: o.method, body: o.data, headers, maxUsdc: o.max ? Number(o.max) : undefined, dryRun: !!o.dryRun });
+      if (o.dryRun) return out({ status: r.response.status, requirement: r.requirement ?? null, body: r.text.slice(0, 2000) });
+      out({ status: r.response.status, receipt: r.receipt ?? null, body: r.text.slice(0, 4000) });
+    } catch (e) {
+      fail(e);
+    }
+  });
+ely
+  .command("send <to> <amount>")
+  .description("Send USDC (default) or HYPE (--hype) from this wallet on Elysium. Irreversible")
+  .option("--hype", "send HYPE instead of USDC")
+  .option("--yes", "skip the confirmation line")
+  .action(async (to: string, amount: string, o: { hype?: boolean; yes?: boolean }) => {
+    try {
+      const n = Number(amount);
+      if (!Number.isFinite(n) || n <= 0) throw new Error("amount must be a positive number");
+      if (!o.yes) throw new Error(`This sends ${n} ${o.hype ? "HYPE" : "USDC"} to ${to} on Elysium and cannot be undone. Add --yes to confirm.`);
+      out(await elySend(to, n, { hype: o.hype }));
+    } catch (e) {
+      fail(e);
+    }
+  });
+ely
+  .command("receipts")
+  .description("Every payment this kit signed (x402 payments, Venice top-ups), from ~/.rialto/receipts.jsonl. Same ledger as `rialto sol receipts`")
+  .option("-n, --limit <n>", "how many recent payments to list", "20")
+  .option("--since <date>", "only payments at or after this ISO date")
+  .action((o: { limit: string; since?: string }) => {
+    try {
+      out(receiptsSummary({ limit: Number(o.limit), since: o.since }));
+    } catch (e) {
+      fail(e);
+    }
+  });
+
+const sol = program.command("sol").description("The Solana side: wallet, balances, the Rialto mint (supply, holders, burns), trade tape, USDC and SOL transfers");
 sol
   .command("init")
   .description("Create the Solana keypair (or show the existing one). The secret stays in ~/.rialto/config.json")
@@ -621,7 +795,7 @@ sol
   });
 sol
   .command("receipts")
-  .description("Every payment this kit signed (x402 on Solana, Venice top-ups): totals, by host, the last N, from ~/.rialto/receipts.jsonl")
+  .description("Every payment this kit signed (x402 payments, Venice top-ups): totals, by host, the last N, from ~/.rialto/receipts.jsonl")
   .option("-n, --limit <n>", "how many recent payments to list", "20")
   .option("--since <date>", "only payments at or after this ISO date")
   .option("--json", "raw JSON")
@@ -633,7 +807,7 @@ sol
       console.log(s.dailyLimitUsd !== null ? `Daily limit: ${s.signedTodayUsdc} of ${s.dailyLimitUsd} USDC signed today (UTC), ${s.remainingTodayUsdc} left.` : `Signed today (UTC): ${s.signedTodayUsdc} USDC of x402 payments. No daily limit set (rialto config dailyLimitUsd 2).`);
       for (const [host, h] of Object.entries(s.byHost).sort((a, b) => b[1].usdc - a[1].usdc)) console.log(`  ${host.padEnd(28)} ${String(h.count).padStart(4)} payment${h.count === 1 ? " " : "s"}  ${h.usdc} USDC`);
       if (s.last.length) console.log("");
-      for (const r of s.last) console.log(`${r.at.slice(0, 19).replace("T", " ")}  ${r.kind.padEnd(5)} ${String(r.amountUsdc).padStart(10)} USDC  ${r.status < 400 ? "ok " : r.status}  ${r.host}${r.signature ? "  " + r.signature : r.ref ? "  " + r.ref : ""}`);
+      for (const r of s.last) console.log(`${r.at.slice(0, 19).replace("T", " ")}  ${r.kind.padEnd(5)} ${String(r.amountUsdc).padStart(10)} USDC  ${r.status > 0 && r.status < 400 ? "ok " : r.status || "no answer"}  ${r.host}${r.signature ? "  " + r.signature : r.ref ? "  " + r.ref : ""}`);
     } catch (e) {
       fail(e);
     }
@@ -886,7 +1060,7 @@ program
   .command("agent <goal>")
   .description("Run the budgeted reference agent")
   .option("-b, --budget <usd>", "hard budget in USD")
-  .option("--cap <tool=usd>", "per-tool cap for this run, repeatable (sol_pay=0.05, venice=0.03)", (v: string, acc: string[]) => [...acc, v], [] as string[])
+  .option("--cap <tool=usd>", "per-tool cap for this run, repeatable (ely_pay=0.05, venice=0.03)", (v: string, acc: string[]) => [...acc, v], [] as string[])
   .option("-s, --steps <n>", "max steps", "8")
   .option("-m, --model <model>", "model id")
   .option("--web", "allow web search")
@@ -932,10 +1106,10 @@ program
 
 program
   .command("config [key] [value]")
-  .description("Read or write config (defaultModel, agentBudgetUsd, maxPaymentUsdg, dailyLimitUsd, payAllowlist, toolCaps, veniceWallet, veniceApiKey). `rialto config dailyLimitUsd off` removes the daily limit")
+  .description("Read or write config (chain, defaultModel, agentBudgetUsd, maxPaymentUsdg, dailyLimitUsd, payAllowlist, toolCaps, veniceWallet, veniceApiKey). `rialto config dailyLimitUsd off` removes the daily limit")
   .action((key?: string, value?: string) => {
     const cfg = readConfig();
-    if (!key) return out({ ...cfg, privateKey: cfg.privateKey ? "(set)" : undefined, veniceApiKey: cfg.veniceApiKey ? "(set)" : undefined });
+    if (!key) return out({ ...cfg, chain: activeChain(), privateKey: cfg.privateKey ? "(set)" : undefined, veniceApiKey: cfg.veniceApiKey ? "(set)" : undefined });
     if (value === undefined) return out((cfg as Record<string, unknown>)[key] ?? null);
     if (key === "dailyLimitUsd" && /^(off|none)$/i.test(value)) {
       const { dailyLimitUsd: _removed, ...rest } = cfg;
@@ -944,6 +1118,7 @@ program
     }
     if (key === "dailyLimitUsd" && !/^\d+(\.\d+)?$/.test(value)) return fail(new Error("dailyLimitUsd must be a number of USDC, or off"));
     if (key === "veniceWallet" && value !== "solana" && value !== "evm") return fail(new Error("veniceWallet must be solana or evm"));
+    if (key === "chain" && value !== "elysium" && value !== "solana") return fail(new Error("chain must be elysium or solana"));
     const parsed = key === "payAllowlist" ? value.split(",").map((s) => s.trim()).filter(Boolean) : key === "toolCaps" ? parseToolCaps(value) : /^\d+(\.\d+)?$/.test(value) ? Number(value) : value;
     writeConfig({ ...cfg, [key]: parsed });
     out(`set ${key}`);

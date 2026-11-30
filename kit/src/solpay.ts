@@ -103,7 +103,14 @@ export async function payFetchSolana(url: string, opts: SolPayOptions = {}): Pro
     if (signed + amount > cfg.dailyLimitUsd + 1e-9) throw new Error(`Daily limit reached: this wallet already signed ${signed} USDC of x402 payments today (UTC) and this one asks ${amount}. The limit is ${cfg.dailyLimitUsd}. Not paying. Raise dailyLimitUsd or wait for 00:00 UTC.`);
   }
   const { header } = await signSolanaPayment(req, required.x402Version ?? 1, url, required.resource);
-  const paid = await fetch(url, { ...init, headers: { ...(init.headers as Record<string, string>), "PAYMENT-SIGNATURE": header, "X-PAYMENT": header } });
+  let paid: Response;
+  try {
+    paid = await fetch(url, { ...init, headers: { ...(init.headers as Record<string, string>), "PAYMENT-SIGNATURE": header, "X-PAYMENT": header } });
+  } catch (e) {
+    // The signed payment left this machine: count it even though no answer came back, so the daily limit never undercounts.
+    recordReceipt({ kind: "x402", url, amountUsdc: amount, status: 0, signature: null, payTo: req.payTo, network: req.network, cap: ceiling });
+    throw e;
+  }
   const text = await paid.text();
   const settlementHeader = paid.headers.get("payment-response") ?? paid.headers.get("x-payment-response");
   let settlement: unknown;

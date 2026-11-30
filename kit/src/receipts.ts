@@ -1,5 +1,5 @@
 /**
- * Local ledger of every payment the kit signs: x402 payments on Solana and Venice top-ups.
+ * Local ledger of every payment the kit signs: x402 payments (USDC on Base or on Solana) and Venice top-ups.
  * One JSON line per payment in ~/.rialto/receipts.jsonl (mode 600). Written by the payer itself,
  * so the CLI, the MCP server and the agent all leave the same trail. Nothing is uploaded anywhere.
  */
@@ -15,7 +15,7 @@ export type Receipt = {
   url: string;
   host: string;
   amountUsdc: number;
-  /** HTTP status of the paid request. Below 400 means the endpoint accepted the payment. */
+  /** HTTP status of the paid request. Below 400 means the endpoint accepted the payment; 0 means no answer came back. */
   status: number;
   /** Solana transaction signature reported by the facilitator, when it reports one. */
   signature: string | null;
@@ -88,7 +88,7 @@ export type ReceiptsSummary = {
 export function receiptsSummary(opts: { limit?: number; since?: string } = {}): ReceiptsSummary {
   const since = opts.since ? new Date(opts.since).getTime() : 0;
   const all = readReceipts().filter((r) => new Date(r.at).getTime() >= since);
-  const ok = all.filter((r) => r.status < 400);
+  const ok = all.filter((r) => r.status > 0 && r.status < 400);
   const dayStart = new Date();
   dayStart.setUTCHours(0, 0, 0, 0);
   const byHost: ReceiptsSummary["byHost"] = {};

@@ -6,7 +6,14 @@ export const GITHUB_URL = "https://github.com/RialtoVenice/rialto";
 export const TOKEN_CA = "0xe0fb5d77c627ba9c7950fc0d62d1d96603e7b7c6";
 export const TOKEN_EXPLORER = `https://robinhoodchain.blockscout.com/token/${TOKEN_CA}`;
 export const TOKEN_CHART = `https://www.geckoterminal.com/robinhood/tokens/${TOKEN_CA}`;
-/** Rialto relaunches on Solana. The mint address is published here the day it goes live; empty until then. */
+/**
+ * Rialto launches on Elysium, Hyperliquid's Layer 2. The token address is published here the day it goes live; empty
+ * until then. Setting it is all the site needs: the token section, the ticker, /live and /explore read it from here.
+ */
+export const ELYSIUM_TOKEN = "";
+export const ELYSIUM_EXPLORER_TOKEN = (token: string) => `https://elysium.kinetiq.xyz/explorer/token/${token}`;
+export const ELYSIUM_CHART = (token: string) => `https://www.geckoterminal.com/elysium/tokens/${token}`;
+/** Previous mint, kept for the /api/sol routes; not shown on the site. */
 export const SOLANA_MINT = "8h88ucUAF5o6CEr8rphy9rwNPD7gt2qBEmCv81SCpump";
 export const SOLANA_EXPLORER_TOKEN = (mint: string) => `https://solscan.io/token/${mint}`;
 export const SOLANA_CHART = (mint: string) => `https://www.geckoterminal.com/solana/tokens/${mint}`;

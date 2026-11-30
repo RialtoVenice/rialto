@@ -14,7 +14,7 @@ import { bytesToHex, toHex } from "viem";
 import { createSiweMessage } from "viem/siwe";
 import type { PrivateKeyAccount } from "viem/accounts";
 import { BASE_CHAIN_ID, VENICE_API } from "./chains.js";
-import { resolveConfig } from "./config.js";
+import { activeChain, resolveConfig } from "./config.js";
 import { getAccount } from "./wallet.js";
 import { getSolanaKeypair } from "./solana.js";
 
@@ -24,14 +24,16 @@ export type VeniceAuth = { kind: "wallet"; account: PrivateKeyAccount } | { kind
 const SOLANA_CAIP2 = "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp";
 
 /**
- * Which identity talks to Venice. An API key wins. Otherwise the Solana keypair signs in when there is one, so credit
- * bought with `rialto sol fund` is the credit that gets spent. `veniceWallet` (or RIALTO_VENICE_WALLET) forces
+ * Which identity talks to Venice. An API key wins. Otherwise the wallet of the active chain signs in, so the credit
+ * that was bought is the credit that gets spent: the EVM key on Elysium (`rialto ely fund` credits its address
+ * through Base), the Solana keypair on Solana (`rialto sol fund`). `veniceWallet` (or RIALTO_VENICE_WALLET) forces
  * "solana" or "evm" for installs that hold credit on the other ledger.
  */
 export function veniceAuth(): VeniceAuth {
   const cfg = resolveConfig();
   if (cfg.veniceApiKey) return { kind: "apiKey", apiKey: cfg.veniceApiKey };
-  if (cfg.veniceWallet !== "evm") {
+  // On Elysium the EVM key signs in: its Base address is the ledger `rialto ely fund` credits.
+  if (cfg.veniceWallet === "solana" || (cfg.veniceWallet === undefined && activeChain() === "solana")) {
     try {
       return { kind: "solana", keypair: getSolanaKeypair() };
     } catch (e) {

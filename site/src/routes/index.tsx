@@ -4,13 +4,11 @@ import { CaBar } from "../components/ca-bar";
 import { ThemeToggle } from "../components/theme-toggle";
 import { StructuredData } from "../components/StructuredData";
 import { HeroScene } from "../components/hero-scene";
-import { getOrigin, getSol, type SolData } from "../lib/live.functions";
-import { Tabs } from "../components/tabs";
+import { getEly, getOrigin, type ElyData } from "../lib/live.functions";
 import { Ticker } from "../components/ticker";
-import { SolRankCard } from "../components/sol-rank-card";
-import { PRIMARY_ORIGIN, SOLANA_CHART, SOLANA_EXPLORER_TOKEN, SOLANA_MINT, X_URL } from "../lib/site";
+import { ELYSIUM_CHART, ELYSIUM_EXPLORER_TOKEN, ELYSIUM_TOKEN, PRIMARY_ORIGIN, X_URL } from "../lib/site";
 
-const tarballUrl = (origin: string) => `${origin}/downloads/rialto-kit-0.14.0.tgz`;
+const tarballUrl = (origin: string) => `${origin}/downloads/rialto-kit-0.15.0.tgz`;
 
 const JSON_LD = JSON.stringify({
   "@context": "https://schema.org",
@@ -19,7 +17,7 @@ const JSON_LD = JSON.stringify({
   sameAs: ["https://x.com/RialtoVenice"],
   applicationCategory: "DeveloperApplication",
   operatingSystem: "Node.js 20+",
-  description: "Venice AI agent kit for Solana: wallet-native CLI, MCP server, USDC x402 payments and a budgeted reference agent.",
+  description: "Venice AI agent kit for Elysium, the Layer 2 of Hyperliquid: wallet-native CLI, MCP server, USDC x402 payments and a budgeted reference agent.",
   url: PRIMARY_ORIGIN,
   license: "https://opensource.org/licenses/MIT",
   offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
@@ -27,8 +25,8 @@ const JSON_LD = JSON.stringify({
 
 export const Route = createFileRoute("/")({
   loader: async () => {
-    const [origin, sol] = await Promise.all([getOrigin().catch(() => PRIMARY_ORIGIN), getSol().catch(() => null)]);
-    return { origin, sol };
+    const [origin, ely] = await Promise.all([getOrigin().catch(() => PRIMARY_ORIGIN), getEly().catch(() => null)]);
+    return { origin, ely };
   },
   staleTime: 60_000,
   head: ({ loaderData }) => ({ links: [{ rel: "canonical", href: `${(loaderData as { origin?: string } | undefined)?.origin ?? PRIMARY_ORIGIN}/` }] }),
@@ -86,29 +84,42 @@ function Mark() {
 }
 
 const TOOLS: { name: string; what: string }[] = [
-  { name: "sol_status", what: "SOL, USDC and Rialto balances of any address, current slot." },
-  { name: "sol_token", what: "The Rialto mint: supply, authorities, largest holders, price and pool." },
-  { name: "sol_holders", what: "Every holder, by a full scan of the mint's token accounts. Concentration." },
-  { name: "sol_burns", what: "Burn instructions found in the mint's recent transactions, with signatures." },
-  { name: "sol_trades", what: "The trade tape of the deepest pool: buys, sells, USD size, last hour." },
-  { name: "sol_stock", what: "Tokenized stocks on Solana (AAPLx, TSLAx, NVDAx): mint, price, pool." },
-  { name: "sol_pay", what: "Fetch a URL and pay the 402 in USDC on Solana, under a ceiling and an allowlist." },
-  { name: "sol_fund", what: "Top up Venice straight from Solana USDC. No bridge." },
-  { name: "sol_send", what: "Send USDC, SOL or Rialto from the agent wallet. Confirmed by you first." },
-  { name: "sol_burn", what: "Burn Rialto from the agent wallet. Supply shrinks for good." },
+  { name: "ely_status", what: "HYPE and USDC on Elysium, USDC on Base, current block, for any address." },
+  { name: "ely_token", what: "Any ERC-20 on Elysium: name, supply, share at the dead address, price and pool." },
+  { name: "ely_trades", what: "The trade tape of the deepest pool: buys, sells, USD size, last hour." },
+  { name: "ely_quote", what: "What USDC on Elysium lands as on Base: amount, cost, time. Nothing signed." },
+  { name: "ely_fund", what: "USDC on Elysium to Base, then Venice top-up. Confirmed by you first." },
+  { name: "ely_bridge", what: "The first leg alone: USDC to Base, kept for x402 payments." },
+  { name: "ely_pay", what: "Fetch a URL and pay the 402 in USDC on Base, under a ceiling, a daily limit and an allowlist." },
+  { name: "ely_send", what: "Send USDC or HYPE from the agent wallet. Confirmed by you first." },
+  { name: "receipts", what: "Every payment the kit signed, read from the local ledger." },
   { name: "venice_chat", what: "Private, uncensored inference paid from the wallet ledger." },
   { name: "venice_web_search", what: "Private web search through Venice." },
   { name: "rialto_agent", what: "The budgeted reference agent, as a tool." },
 ];
 
+const CA_PENDING = "Contract address published here and on @RialtoVenice the moment the token is live. Anything else is not ours.";
+
 function Index() {
-  const { origin, sol } = Route.useLoaderData() as { origin: string; sol: SolData | null };
-  const st = sol?.stats ?? null;
+  const { origin, ely } = Route.useLoaderData() as { origin: string; ely: ElyData | null };
+  const st = ely?.stats ?? null;
+  const quote = ely?.quote ?? null;
   const fmt = (n: number | null | undefined, d = 0) => (n === null || n === undefined || Number.isNaN(n) ? "n/a" : n.toLocaleString("en-US", { maximumFractionDigits: d }));
-  const usd = (n: number | null | undefined) => (n === null || n === undefined ? "n/a" : `${n.toLocaleString("en-US", { maximumSignificantDigits: n < 1 ? 4 : 6 })}`);
+  const usd = (n: number | null | undefined) => (n === null || n === undefined ? "n/a" : `$${n.toLocaleString("en-US", { maximumSignificantDigits: n < 1 ? 4 : 6 })}`);
   const SITE_URL = origin || PRIMARY_ORIGIN;
   const TARBALL = tarballUrl(SITE_URL);
-  const INSTALL = `npx ${TARBALL} sol init`;
+  const INSTALL = `npx ${TARBALL} ely init`;
+  const caBar = <CaBar chain="Elysium" pending={CA_PENDING} address={ELYSIUM_TOKEN || undefined} explorer={ELYSIUM_TOKEN ? ELYSIUM_EXPLORER_TOKEN(ELYSIUM_TOKEN) : undefined} chart={ELYSIUM_TOKEN ? ELYSIUM_CHART(ELYSIUM_TOKEN) : undefined} />;
+  const tickerItems = [
+    ...(ely?.chain ? [{ k: "Elysium block", v: fmt(ely.chain.block) }] : []),
+    ...(ely?.chain?.hypePriceUsd ? [{ k: "HYPE", v: `$${fmt(ely.chain.hypePriceUsd, 2)}` }] : []),
+    ...(quote ? [{ k: `${quote.from.usdc} USDC to Base`, v: `${quote.to.usdc.toFixed(2)} (${quote.costPct}% cost)` }] : []),
+    ...(st?.priceUsd ? [{ k: "Rialto", v: usd(st.priceUsd), tone: "brick" as const }] : []),
+    ...(st && st.change24hPct !== null ? [{ k: "24h", v: `${st.change24hPct > 0 ? "+" : ""}${st.change24hPct}%`, tone: st.change24hPct >= 0 ? ("up" as const) : ("down" as const) }] : []),
+    ...(st?.volume24hUsd ? [{ k: "24h volume", v: `$${fmt(st.volume24hUsd)}` }] : []),
+    ...(st?.liquidityUsd ? [{ k: "liquidity", v: `$${fmt(st.liquidityUsd)}` }] : []),
+    ...(ely?.trades ? [{ k: "last hour", v: `${ely.trades.lastHour.buys} buys / ${ely.trades.lastHour.sells} sells`, tone: ely.trades.lastHour.buys >= ely.trades.lastHour.sells ? ("up" as const) : ("down" as const) }] : []),
+  ];
   return (
     <>
       <StructuredData json={JSON_LD} />
@@ -118,7 +129,6 @@ function Index() {
           Rialto
         </a>
         <nav className="flex items-center gap-6 text-sm text-ink-2">
-          <a href="#demo" className="r-underline hover:text-ink">Demo</a>
           <a href="#how" className="r-underline hidden hover:text-ink sm:inline">How it works</a>
           <Link to="/docs" className="r-underline hover:text-ink">Docs</Link>
           <Link to="/explore" className="r-underline hover:text-ink">Explore</Link>
@@ -128,26 +138,12 @@ function Index() {
           <a href="#token" className="r-underline hover:text-ink">Token</a>
           <a href="#faq" className="r-underline hidden hover:text-ink md:inline">FAQ</a>
           <a href="#downloads" className="r-underline hidden hover:text-ink sm:inline">Downloads</a>
-          <a href={SOLANA_MINT ? SOLANA_CHART(SOLANA_MINT) : "#token"} rel="noopener" target={SOLANA_MINT ? "_blank" : undefined} className="r-primary inline-flex items-center gap-1.5 rounded-lg bg-brick px-3 py-1.5 text-sm font-medium text-white transition hover:bg-brick-2">{SOLANA_MINT ? "Buy Rialto" : "Rialto on Solana"}</a>
+          <a href={ELYSIUM_TOKEN ? ELYSIUM_CHART(ELYSIUM_TOKEN) : "#token"} rel="noopener" target={ELYSIUM_TOKEN ? "_blank" : undefined} className="r-primary inline-flex items-center gap-1.5 rounded-lg bg-brick px-3 py-1.5 text-sm font-medium text-white transition hover:bg-brick-2">{ELYSIUM_TOKEN ? "Buy Rialto" : "Rialto on Elysium"}</a>
           <XLink />
           <ThemeToggle />
         </nav>
       </header>
-      {st && (
-        <Ticker
-          initial={[
-            ...(sol?.chain ? [{ k: "slot", v: fmt(sol.chain.slot) }] : []),
-            ...(st.priceUsd ? [{ k: "Rialto", v: usd(st.priceUsd), tone: "brick" as const }] : []),
-            ...(st.change24hPct !== null ? [{ k: "24h", v: `${st.change24hPct > 0 ? "+" : ""}${st.change24hPct}%`, tone: st.change24hPct >= 0 ? ("up" as const) : ("down" as const) }] : []),
-            ...(st.volume24hUsd ? [{ k: "24h volume", v: `${fmt(st.volume24hUsd)}` }] : []),
-            ...(st.liquidityUsd ? [{ k: "liquidity", v: `${fmt(st.liquidityUsd)}` }] : []),
-            ...(sol?.holders?.holders ? [{ k: "holders", v: fmt(sol.holders.holders) }] : []),
-            ...(sol?.burns ? [{ k: "burned since launch", v: `${fmt(sol.burns.burnedSinceLaunch ?? sol.burns.burnedTotal)} (${sol.burns.burnedPctOfInitial ?? sol.burns.burnedPctOfCurrentSupply ?? 0}%)`, tone: "brick" as const }] : []),
-            ...(sol?.trades ? [{ k: "last hour", v: `${sol.trades.lastHour.buys} buys / ${sol.trades.lastHour.sells} sells`, tone: sol.trades.lastHour.buys >= sol.trades.lastHour.sells ? ("up" as const) : ("down" as const) }] : []),
-          ]}
-          endpoint="/api/sol/ticker"
-        />
-      )}
+      {tickerItems.length > 0 && <Ticker initial={tickerItems} endpoint="/api/ely/ticker" />}
 
       <main>
         {/* 1. Hero: the animated bridge first, whole and uncovered; the copy sits below it */}
@@ -155,41 +151,30 @@ function Index() {
           <HeroScene />
           <div className="mx-auto max-w-6xl px-6 py-14 md:py-20">
             <div className="max-w-2xl">
-              <p className="r-rise font-mono text-xs uppercase tracking-[0.18em] text-brick">Venice AI on Solana</p>
+              <p className="r-rise font-mono text-xs uppercase tracking-[0.18em] text-brick">Venice AI on Elysium</p>
               <h1 className="r-rise r-rise-2 mt-4 text-4xl font-semibold leading-none tracking-tighter text-ink md:text-6xl">Pay in USDC. Think with Venice.</h1>
               <p className="r-rise r-rise-3 mt-5 max-w-[52ch] text-base leading-relaxed text-ink-2">
-                A wallet-native agent kit for Solana: a CLI, an MCP server and a budgeted reference agent that fund private Venice inference from the USDC they already hold.
+                A wallet-native agent kit for Elysium, the Layer 2 of Hyperliquid: a CLI, an MCP server and a budgeted reference agent that fund private Venice inference from the USDC they already hold.
               </p>
               <div className="r-rise r-rise-4 mt-8 flex flex-wrap items-center gap-4">
                 <a href="#install" className="r-primary inline-flex items-center gap-2 rounded-xl bg-brick px-5 py-3 text-sm font-medium text-white transition hover:bg-brick-2 active:scale-[0.98]">Install Rialto<ArrowGlyph /></a>
                 <Link to="/docs" className="r-underline inline-flex items-center px-1 py-3 text-sm font-medium text-ink">Read the docs</Link>
               </div>
             </div>
-            <div className="mt-10 max-w-3xl">
-              <CaBar chain="Solana" address={SOLANA_MINT || undefined} explorer={SOLANA_MINT ? SOLANA_EXPLORER_TOKEN(SOLANA_MINT) : undefined} chart={SOLANA_MINT ? SOLANA_CHART(SOLANA_MINT) : undefined} />
-            </div>
-          </div>
-        </section>
-
-        {/* 1b. Demo video */}
-        <section id="demo" className="border-b border-line bg-panel">
-          <div className="mx-auto max-w-6xl px-6 py-16">
-            <h2 className="text-2xl font-semibold tracking-tight text-ink md:text-3xl">See it run in 45 seconds</h2>
-            <p className="mt-2 max-w-[60ch] text-ink-2">The real commands and the real outputs: wallet, Venice credit from USDC, x402 payment, budgeted agent.</p>
-            <video className="mt-6 w-full rounded-xl border border-line bg-code" src="/assets/rialto-demo-solana-v2.mp4" poster="/assets/og.jpg" controls muted playsInline preload="metadata" />
+            <div className="mt-10 max-w-3xl">{caBar}</div>
           </div>
         </section>
 
         {/* 2. Install strip */}
-        <section id="install" className="border-y border-line bg-panel">
+        <section id="install" className="border-b border-line bg-panel">
           <div className="mx-auto max-w-6xl px-6 py-10">
             <h2 className="text-2xl font-semibold tracking-tight text-ink">One command, one wallet</h2>
-            <p className="mt-2 max-w-[60ch] text-ink-2">Node 20 or newer. It creates a Solana keypair in your home folder, prints the address, and tells you exactly what to send to it.</p>
+            <p className="mt-2 max-w-[60ch] text-ink-2">Node 20 or newer. It creates a wallet in your home folder, prints the address, and tells you exactly what to send to it.</p>
             <div className="mt-5">
               <CopyCommand command={INSTALL} />
             </div>
             <p className="mt-3 font-mono text-xs text-ink-2">
-              Then: <span className="text-ink">rialto sol fund 5</span> turns 5 USDC into 5 USD of Venice credit, and <span className="text-ink">rialto chat "..."</span> spends it.
+              Then: <span className="text-ink">rialto ely fund 6</span> turns USDC on Elysium into Venice credit, and <span className="text-ink">rialto chat "..."</span> spends it.
             </p>
           </div>
         </section>
@@ -198,14 +183,14 @@ function Index() {
         <section id="how" className="mx-auto max-w-6xl px-6 py-20">
           <h2 className="text-3xl font-semibold tracking-tight text-ink md:text-4xl">Three spans across the canal</h2>
           <div className="mt-10 grid gap-5 md:grid-cols-3">
-            <Span n="1" title="A wallet on Solana">
-              <code className="font-mono text-ink">rialto sol init</code> creates the keypair. <code className="font-mono text-ink">rialto sol status</code> shows SOL, USDC and Rialto. Send USDC to it from any exchange or wallet.
+            <Span n="1" title="A wallet on Elysium">
+              <code className="font-mono text-ink">rialto ely init</code> creates the key. <code className="font-mono text-ink">rialto ely status</code> shows HYPE, USDC and Venice credit. Send it USDC, and a little HYPE for gas.
             </Span>
             <Span n="2" title="Venice credit, from USDC">
-              <code className="font-mono text-ink">rialto sol fund 5</code> tops up your Venice balance straight from Solana USDC through Venice's own x402 top-up. No bridge, no SOL fee, same address billed.
+              <code className="font-mono text-ink">rialto ely fund 6</code> carries USDC to Base through Relay, inside the same wallet, then tops up Venice through its own x402 endpoint. <code className="font-mono text-ink">rialto ely quote 6</code> shows the cost before anything moves{quote ? `: right now ${quote.from.usdc} USDC lands as ${quote.to.usdc.toFixed(2)} on Base.` : "."}
             </Span>
             <Span n="3" title="Think and pay">
-              <code className="font-mono text-ink">rialto chat</code> and <code className="font-mono text-ink">rialto agent</code> use that credit for private inference. <code className="font-mono text-ink">rialto sol pay &lt;url&gt;</code> pays any x402 endpoint that takes USDC on Solana, under your ceiling.
+              <code className="font-mono text-ink">rialto chat</code> and <code className="font-mono text-ink">rialto agent</code> use that credit for private inference. <code className="font-mono text-ink">rialto ely pay &lt;url&gt;</code> pays any x402 endpoint that takes USDC on Base: a signature, no gas, under your ceiling.
             </Span>
           </div>
         </section>
@@ -231,119 +216,57 @@ function Index() {
         <section id="token" className="border-t border-line bg-panel">
           <div className="mx-auto max-w-6xl px-6 py-20">
             <p className="font-mono text-xs uppercase tracking-wider text-brick">The Rialto token</p>
-            <h2 className="mt-3 text-3xl font-semibold tracking-tight text-ink md:text-4xl">Rialto moves to Solana.</h2>
-            <p className="mt-4 max-w-[62ch] text-ink-2">A new mint on Solana, launched by us. The contract address is published here and on X the moment it goes live, nowhere else first. Anything claiming to be Rialto on Solana before that is not ours.</p>
-            <div className="mt-6"><CaBar chain="Solana" address={SOLANA_MINT || undefined} explorer={SOLANA_MINT ? SOLANA_EXPLORER_TOKEN(SOLANA_MINT) : undefined} chart={SOLANA_MINT ? SOLANA_CHART(SOLANA_MINT) : undefined} /></div>
+            <h2 className="mt-3 text-3xl font-semibold tracking-tight text-ink md:text-4xl">Rialto launches on Elysium.</h2>
+            <p className="mt-4 max-w-[62ch] text-ink-2">A new token on Elysium, launched by us. The contract address is published here and on X the moment it goes live, nowhere else first. Anything claiming to be Rialto on Elysium before that is not ours.</p>
+            <div className="mt-6">{caBar}</div>
             {st ? (
-              <div className="mt-8">
-                <Tabs
-                  id="token-tabs"
-                  tabs={[
-                    {
-                      key: "now",
-                      label: "Now",
-                      badge: st.priceUsd ? usd(st.priceUsd) : undefined,
-                      content: (
-                        <div className="grid gap-6 lg:grid-cols-[1fr_380px]">
-                          <div className="rounded-xl border border-line bg-paper p-6">
-                            <p className="font-mono text-xs uppercase tracking-wider text-ink-2">Rialto on Solana, right now</p>
-                            <dl className="mt-4 grid gap-5 sm:grid-cols-3">
-                              <div><dt className="font-mono text-xs text-ink-2">Price</dt><dd className="mt-1 text-lg font-semibold tracking-tight text-ink">{usd(st.priceUsd)}</dd></div>
-                              <div><dt className="font-mono text-xs text-ink-2">24h</dt><dd className="mt-1 text-lg font-semibold tracking-tight text-ink">{st.change24hPct === null ? "n/a" : `${st.change24hPct > 0 ? "+" : ""}${st.change24hPct}%`}</dd></div>
-                              <div><dt className="font-mono text-xs text-ink-2">FDV</dt><dd className="mt-1 text-lg font-semibold tracking-tight text-ink">{st.fdvUsd ? `$${fmt(st.fdvUsd)}` : "n/a"}</dd></div>
-                              <div><dt className="font-mono text-xs text-ink-2">Liquidity</dt><dd className="mt-1 text-lg font-semibold tracking-tight text-ink">{st.liquidityUsd ? `$${fmt(st.liquidityUsd)}` : "n/a"}</dd></div>
-                              <div><dt className="font-mono text-xs text-ink-2">24h volume</dt><dd className="mt-1 text-lg font-semibold tracking-tight text-ink">{st.volume24hUsd ? `$${fmt(st.volume24hUsd)}` : "n/a"}</dd></div>
-                              <div><dt className="font-mono text-xs text-ink-2">Supply</dt><dd className="mt-1 text-lg font-semibold tracking-tight text-ink">{fmt(st.supply)}</dd></div>
-                            </dl>
-                            <p className="mt-4 text-xs text-ink-2">{st.pool ? `Deepest pool: ${st.pool.name} on ${st.pool.dex}. ` : ""}{st.pools} pool{st.pools === 1 ? "" : "s"} list the mint. Mint authority {st.mintAuthority ? "set" : "revoked"}, freeze authority {st.freezeAuthority ? "set" : "revoked"}. Same data: /api/sol/token</p>
-                          </div>
-                          <div className="rounded-xl border border-line bg-paper p-6">
-                            <p className="font-mono text-xs uppercase tracking-wider text-ink-2">Last hour</p>
-                            {sol?.trades ? (
-                              <>
-                                <p className="mt-2 text-3xl font-semibold tracking-tight text-ink">{sol.trades.lastHour.buys} <span className="text-base font-medium text-ink-2">buys</span> · {sol.trades.lastHour.sells} <span className="text-base font-medium text-ink-2">sells</span></p>
-                                <p className="mt-1 text-sm text-ink-2">${fmt(sol.trades.lastHour.buyUsd)} bought, ${fmt(sol.trades.lastHour.sellUsd)} sold on {sol.trades.label}.</p>
-                                <ul className="mt-4 divide-y divide-line">
-                                  {sol.trades.trades.slice(0, 8).map((t) => (
-                                    <li key={t.tx} className="flex items-baseline justify-between gap-3 py-1.5 text-xs"><span className={t.kind === "buy" ? "font-mono text-emerald-700" : "font-mono text-brick"}>{t.kind.toUpperCase()}</span><span className="font-mono text-ink">${t.usd.toFixed(2)}</span><a className="r-underline font-mono text-ink-2" href={t.explorerUrl} target="_blank" rel="noopener">tx</a></li>
-                                  ))}
-                                </ul>
-                              </>
-                            ) : (
-                              <p className="mt-2 text-sm text-ink-2">No pool lists the mint yet.</p>
-                            )}
-                          </div>
-                        </div>
-                      ),
-                    },
-                    { key: "rank", label: "Your rank", badge: sol?.board?.holders ? `${fmt(sol.board.holders)} holders` : undefined, content: <SolRankCard board={sol?.board ?? null} /> },
-                    {
-                      key: "burns",
-                      label: "Burns",
-                      badge: sol?.burns ? String(sol.burns.count) : undefined,
-                      content: (
-                        <div className="rounded-xl border border-line bg-paper p-6">
-                          <p className="font-mono text-xs uppercase tracking-wider text-ink-2">Burn ledger, from the chain</p>
-                          {sol?.burns ? (
-                            <>
-                              <p className="mt-2 text-3xl font-semibold tracking-tight text-ink">{fmt(sol.burns.burnedSinceLaunch ?? sol.burns.burnedTotal)} <span className="text-base font-medium text-ink-2">burned since launch · {sol.burns.burnedPctOfInitial ?? sol.burns.burnedPctOfCurrentSupply ?? 0}% of the {sol.burns.initialSupply ? fmt(sol.burns.initialSupply) : "current"} created</span></p>
-                              <p className="mt-1 text-xs text-ink-2">Derived from supply: 1,000,000,000 created, mint authority null, so supply only moves down. The list below is what the RPC scan found; the total above does not depend on it.</p>
-                              <ul className="mt-4 divide-y divide-line">
-                                {sol.burns.burns.map((b, i) => (
-                                  <li key={b.signature} className="grid grid-cols-[auto_1fr_auto_auto] items-baseline gap-4 py-2.5 text-sm"><span className="font-mono text-xs text-ink-2">#{sol.burns!.burns.length - i}</span><span className="font-mono text-ink">{fmt(b.amount)} Rialto</span><span className="text-xs text-ink-2">{b.time ? b.time.slice(0, 16).replace("T", " ") + " UTC" : `slot ${b.slot}`}</span><a className="r-underline font-mono text-xs text-brick" href={b.explorerUrl} target="_blank" rel="noopener">tx</a></li>
-                                ))}
-                              </ul>
-                              <p className="mt-3 text-xs text-ink-2">BurnChecked instructions found in the last {sol.burns.scannedTransactions} transactions of the mint{sol.burns.complete ? "" : " (scan cut short by the RPC)"}. Same data: /api/sol/burns</p>
-                            </>
-                          ) : (
-                            <p className="mt-2 text-sm text-ink-2">Burn scan unavailable right now.</p>
-                          )}
-                        </div>
-                      ),
-                    },
-                    {
-                      key: "holders",
-                      label: "Holders",
-                      badge: sol?.holders?.holders ? fmt(sol.holders.holders) : undefined,
-                      content: (
-                        <div className="rounded-xl border border-line bg-paper p-6">
-                          <p className="font-mono text-xs uppercase tracking-wider text-ink-2">Holders, from every token account</p>
-                          {sol?.holders ? (
-                            <>
-                              <p className="mt-2 text-3xl font-semibold tracking-tight text-ink">{sol.holders.holders === null ? "—" : fmt(sol.holders.holders)} <span className="text-base font-medium text-ink-2">wallets · top 10 hold {sol.holders.top10SharePct}%</span></p>
-                              <ul className="mt-4 divide-y divide-line">
-                                {sol.holders.top.map((h, i) => (
-                                  <li key={h.owner} className="grid grid-cols-[auto_auto_1fr_auto] items-baseline gap-4 py-2 text-sm"><span className="font-mono text-xs text-ink-2">{i + 1}</span><a className="r-underline font-mono text-xs text-ink" href={h.explorerUrl} target="_blank" rel="noopener">{h.owner.slice(0, 4)}…{h.owner.slice(-4)}</a><span className="truncate text-xs text-ink-2">{h.label ?? "wallet"}</span><span className="font-mono text-xs text-ink">{h.sharePct}%</span></li>
-                                ))}
-                              </ul>
-                              <p className="mt-3 text-xs text-ink-2">{sol.holders.tokenAccounts} token accounts scanned, slot {fmt(sol.holders.asOfSlot)}.{sol.holders.note ? ` ${sol.holders.note}` : ""} Same data: /api/sol/holders</p>
-                            </>
-                          ) : (
-                            <p className="mt-2 text-sm text-ink-2">Holder scan unavailable right now.</p>
-                          )}
-                        </div>
-                      ),
-                    },
-                  ]}
-                />
+              <div className="mt-8 grid gap-6 lg:grid-cols-[1fr_380px]">
+                <div className="rounded-xl border border-line bg-paper p-6">
+                  <p className="font-mono text-xs uppercase tracking-wider text-ink-2">Rialto on Elysium, right now</p>
+                  <dl className="mt-4 grid gap-5 sm:grid-cols-3">
+                    <div><dt className="font-mono text-xs text-ink-2">Price</dt><dd className="mt-1 text-lg font-semibold tracking-tight text-ink">{usd(st.priceUsd)}</dd></div>
+                    <div><dt className="font-mono text-xs text-ink-2">24h</dt><dd className="mt-1 text-lg font-semibold tracking-tight text-ink">{st.change24hPct === null ? "n/a" : `${st.change24hPct > 0 ? "+" : ""}${st.change24hPct}%`}</dd></div>
+                    <div><dt className="font-mono text-xs text-ink-2">FDV</dt><dd className="mt-1 text-lg font-semibold tracking-tight text-ink">{st.fdvUsd ? `$${fmt(st.fdvUsd)}` : "n/a"}</dd></div>
+                    <div><dt className="font-mono text-xs text-ink-2">Liquidity</dt><dd className="mt-1 text-lg font-semibold tracking-tight text-ink">{st.liquidityUsd ? `$${fmt(st.liquidityUsd)}` : "n/a"}</dd></div>
+                    <div><dt className="font-mono text-xs text-ink-2">24h volume</dt><dd className="mt-1 text-lg font-semibold tracking-tight text-ink">{st.volume24hUsd ? `$${fmt(st.volume24hUsd)}` : "n/a"}</dd></div>
+                    <div><dt className="font-mono text-xs text-ink-2">Supply</dt><dd className="mt-1 text-lg font-semibold tracking-tight text-ink">{fmt(st.supply)}</dd></div>
+                  </dl>
+                  <p className="mt-4 text-xs text-ink-2">{st.pool ? `Deepest pool: ${st.pool.name} on ${st.pool.dex}. ` : ""}{st.pools} pool{st.pools === 1 ? "" : "s"} list the token. {fmt(st.atDeadAddress)} Rialto ({st.atDeadPct}%) sit at the dead address. Supply read from the chain, price from GeckoTerminal. Same data: /api/ely/token</p>
+                </div>
+                <div className="rounded-xl border border-line bg-paper p-6">
+                  <p className="font-mono text-xs uppercase tracking-wider text-ink-2">Last hour</p>
+                  {ely?.trades ? (
+                    <>
+                      <p className="mt-2 text-3xl font-semibold tracking-tight text-ink">{ely.trades.lastHour.buys} <span className="text-base font-medium text-ink-2">buys</span> · {ely.trades.lastHour.sells} <span className="text-base font-medium text-ink-2">sells</span></p>
+                      <p className="mt-1 text-sm text-ink-2">${fmt(ely.trades.lastHour.buyUsd)} bought, ${fmt(ely.trades.lastHour.sellUsd)} sold on {ely.trades.label}.</p>
+                      <ul className="mt-4 divide-y divide-line">
+                        {ely.trades.trades.slice(0, 8).map((t) => (
+                          <li key={t.tx} className="flex items-baseline justify-between gap-3 py-1.5 text-xs"><span className={t.kind === "buy" ? "font-mono text-emerald-700" : "font-mono text-brick"}>{t.kind.toUpperCase()}</span><span className="font-mono text-ink">${t.usd.toFixed(2)}</span><a className="r-underline font-mono text-ink-2" href={t.explorerUrl} target="_blank" rel="noopener">tx</a></li>
+                        ))}
+                      </ul>
+                    </>
+                  ) : (
+                    <p className="mt-2 text-sm text-ink-2">No pool lists the token yet.</p>
+                  )}
+                </div>
               </div>
             ) : (
-            <div className="mt-8 grid gap-6 md:grid-cols-3">
-              <div className="rounded-xl border border-line bg-paper p-6">
-                <p className="font-mono text-xs uppercase tracking-wider text-ink-2">At launch</p>
-                <p className="mt-2 text-sm text-ink-2">The kit reads the mint from the chain on day one: supply, every holder by a full scan, burns, the trade tape. <code className="font-mono text-ink">rialto sol token</code>, <code className="font-mono text-ink">holders</code>, <code className="font-mono text-ink">burns</code>, <code className="font-mono text-ink">trades</code>.</p>
+              <div className="mt-8 grid gap-6 md:grid-cols-3">
+                <div className="rounded-xl border border-line bg-paper p-6">
+                  <p className="font-mono text-xs uppercase tracking-wider text-ink-2">At launch</p>
+                  <p className="mt-2 text-sm text-ink-2">The kit reads the token from the chain on day one: name, supply, price, the deepest pool, the trade tape. <code className="font-mono text-ink">rialto ely token</code>, <code className="font-mono text-ink">rialto ely trades</code>.</p>
+                </div>
+                <div className="rounded-xl border border-line bg-paper p-6">
+                  <p className="font-mono text-xs uppercase tracking-wider text-ink-2">One address</p>
+                  <p className="mt-2 text-sm text-ink-2">Only one address is ours: the one printed on this page and posted by @RialtoVenice. Check it character by character before you trade.</p>
+                </div>
+                <div className="rounded-xl border border-line bg-paper p-6">
+                  <p className="font-mono text-xs uppercase tracking-wider text-ink-2">On the site</p>
+                  <p className="mt-2 text-sm text-ink-2">Price, liquidity and the tape appear here, read from Elysium, the moment the address is set. Nothing typed by hand.</p>
+                </div>
               </div>
-              <div className="rounded-xl border border-line bg-paper p-6">
-                <p className="font-mono text-xs uppercase tracking-wider text-ink-2">Burns</p>
-                <p className="mt-2 text-sm text-ink-2">Burning is a BurnChecked instruction on the mint: the supply shrinks on chain, for good. <code className="font-mono text-ink">rialto sol burn &lt;amount&gt; --yes</code>. Every burn is listed with its signature.</p>
-              </div>
-              <div className="rounded-xl border border-line bg-paper p-6">
-                <p className="font-mono text-xs uppercase tracking-wider text-ink-2">Ledger on the site</p>
-                <p className="mt-2 text-sm text-ink-2">Holders, burns, your rank and your badge come back here, read from Solana, once the mint is live. Nothing typed by hand, every figure current to the slot shown.</p>
-              </div>
-            </div>
             )}
-            <p className="mt-6 text-sm text-ink-2">Set the mint in the kit when it drops: <code className="font-mono text-ink">rialto sol config mint &lt;address&gt;</code>.</p>
+            <p className="mt-6 text-sm text-ink-2">Set the token in the kit when it drops: <code className="font-mono text-ink">rialto ely config token &lt;address&gt;</code>.</p>
           </div>
         </section>
 
@@ -352,11 +275,13 @@ function Index() {
           <h2 className="text-3xl font-semibold tracking-tight text-ink md:text-4xl">Questions</h2>
           <div className="mt-10 grid gap-10 md:grid-cols-2">
             <Faq q="Is Rialto an official Venice AI product?">No. Rialto is an independent kit built on Venice's public x402 API. Venice bills the wallet that signs; Rialto holds no key and no credit.</Faq>
-            <Faq q="Why Solana?">Fees under a cent, finality in seconds, and Venice accepts USDC on Solana for top-ups directly. The payer needs no SOL: the facilitator pays the transaction fee.</Faq>
-            <Faq q="What does a payment look like?">An x402 endpoint answers 402 with the price in USDC. The kit builds a transfer to the recipient, signs it, and the server's facilitator lands it. One request, one receipt, no account.</Faq>
-            <Faq q="What are the guardrails?">A per-payment ceiling (maxPaymentUsdg, in dollars), an optional allowlist of hosts the payer may pay, a hard budget per agent run, and a confirmation line on every irreversible command.</Faq>
-            <Faq q="Where is the token?">On Solana, with a new mint we publish here and on X the moment it goes live. Only trust the address printed on this page.</Faq>
-            <Faq q="Can an agent use it without a human?">Yes, within the limits you set. The MCP tools expose balances, the token, payments and Venice inference; sends and burns are marked irreversible so the agent asks first.</Faq>
+            <Faq q="Why Elysium?">It is where we build now: the Layer 2 of Hyperliquid, an EVM chain with gas in HYPE, live since November 9, 2026. Venice does not take payments on Elysium, so the kit carries USDC to Base for you and shows the cost before it moves anything.</Faq>
+            <Faq q="What does funding cost?">{`Two transactions on Elysium, paid in HYPE, and the bridge fee${quote ? `: right now ${quote.from.usdc} USDC lands as ${quote.to.usdc.toFixed(2)} on Base (${quote.costPct}%)` : ""}. Venice's minimum top-up is 5 USD. On Base, top-ups and payments are signatures and cost no gas.`}</Faq>
+            <Faq q="What does a payment look like?">An x402 endpoint answers 402 with the price in USDC on Base. The kit signs an authorization for that exact amount and the server's facilitator settles it. One request, one receipt, no account.</Faq>
+            <Faq q="What are the guardrails?">A per-payment ceiling (maxPaymentUsdg, in dollars), per-tool caps, a daily limit, an optional allowlist of hosts the payer may pay, a hard budget per agent run, and a confirmation line on every irreversible command.</Faq>
+            <Faq q="Where is the token?">On Elysium, at an address we publish here and on X the moment it goes live. Only trust the address printed on this page.</Faq>
+            <Faq q="Can an agent use it without a human?">Yes, within the limits you set. The MCP tools expose balances, the token, payments and Venice inference; funding, bridging and sends are marked so the agent asks first.</Faq>
+            <Faq q="What is tested, and what is not?">Every read, the bridge quote and every guard run against the live chain and a real 402. The bridge itself, two transactions on Elysium, has not been run with real funds yet. Start small.</Faq>
           </div>
         </section>
 
@@ -365,12 +290,11 @@ function Index() {
           <div className="mx-auto max-w-6xl px-6 py-20">
             <h2 className="text-3xl font-semibold tracking-tight text-ink md:text-4xl">What changed</h2>
             <ul className="mt-10 divide-y divide-line border-y border-line">
-              <Change date="Nov 13, 2026" what="Kit 0.14.0: Venice sign-in with the Solana keypair. Venice lists two sign-in types in its 402, eip191 and ed25519; the kit now signs the Solana one, so rialto sol fund, rialto chat and rialto agent run on one keypair and a Solana-only install needs no second key. rialto sol status shows the wallet's Venice credit. Also fixed: a per-tool cap larger than the per-payment ceiling used to replace it; the payer now applies the tighter of the two. The skill file is rewritten for Solana." />
-              <Change date="Nov 12, 2026" what="Kit 0.13.0: a daily limit. rialto config dailyLimitUsd 2 caps the x402 payments the wallet signs per UTC day, across every run, the CLI and the MCP server. The payer checks the receipts ledger before signing and refuses what would cross the limit. Per-run caps stop one run; this stops a hundred. rialto sol receipts shows signed today and what is left." />
-              <Change date="Nov 8, 2026" what="Burn since launch is now derived from supply, not from a transaction scan: 1,000,000,000 created, mint authority null, so created minus current is the burn, on the ticker, the home page, /api/sol/burns and in kit 0.12.1 (rialto sol token, rialto sol burns). The public RPC can throttle a scan; it cannot throttle a subtraction. Source now linked: github.com/RialtoVenice/rialto." />
-              <Change date="Nov 6, 2026" what="Kit 0.12.0: a local ledger of every payment the kit signs. ~/.rialto/receipts.jsonl gets one line per x402 payment or Venice top-up (time, URL, amount, status, signature, ceiling), written by the payer itself. rialto sol receipts sums it up; the agent and the MCP read it through sol_receipts." />
-              <Change date="Nov 4, 2026" what="Kit 0.11.0: per-tool caps for the agent. rialto agent --cap sol_pay=0.05 --cap venice=0.03 gives each tool its own ceiling for the run: a paying tool is refused once its cap is spent and the remaining cap becomes the ceiling of its next payment, venice stops inference at its cap. The run budget now counts payments too. Also in config as toolCaps, and in the MCP rialto_agent tool. The reference agent now runs on the Solana tools (sol_status, sol_token, sol_holders, sol_stock, sol_pay). Mint live: 8h88ucUAF5o6CEr8rphy9rwNPD7gt2qBEmCv81SCpump." />
-              <Change date="Nov 3, 2026" what="Rialto moves to Solana. Kit 0.10.0: rialto sol init, status, config, token, holders, burns, trades, stock, send, burn, fund and pay, plus watch. Venice top-ups straight from Solana USDC through Venice's own x402 top-up; x402 payments in USDC with the exact scheme, facilitator-paid fees. Classic Token and Token-2022 mints both work. Local MCP adds the sol_* tools. The new site, this page, is written for Solana; the token section fills in the day the mint goes live." />
+              <Change date="Nov 30, 2026" what="Rialto launches on Elysium, the Layer 2 of Hyperliquid. Kit 0.15.0: rialto ely init, status, quote, bridge, fund, pay, token, trades and send. Funding goes from USDC on Elysium to Base through Relay, then Venice's own x402 top-up, inside the same wallet; x402 payments are signed in USDC on Base. The guards are unchanged: per-payment ceiling, per-tool caps, daily limit, allowlist, receipts. New: a payment that got no answer is recorded and counts against the daily limit. Not yet run with real funds: the two bridge transactions on Elysium. The token section fills in the day the address is published." />
+              <Change date="Nov 13, 2026" what="Kit 0.14.0: one key, end to end. The key that pays the Venice top-up is the key that signs in and spends the credit. Also fixed: a per-tool cap larger than the per-payment ceiling used to replace it; the payer now applies the tighter of the two." />
+              <Change date="Nov 12, 2026" what="Kit 0.13.0: a daily limit. rialto config dailyLimitUsd 2 caps the x402 payments the wallet signs per UTC day, across every run, the CLI and the MCP server. The payer checks the receipts ledger before signing and refuses what would cross the limit. Per-run caps stop one run; this stops a hundred." />
+              <Change date="Nov 6, 2026" what="Kit 0.12.0: a local ledger of every payment the kit signs. ~/.rialto/receipts.jsonl gets one line per x402 payment or Venice top-up (time, URL, amount, status, settlement reference, ceiling), written by the payer itself. The receipts command sums it up; the agent and the MCP read it through the receipts tool." />
+              <Change date="Nov 4, 2026" what="Kit 0.11.0: per-tool caps for the agent. rialto agent --cap ely_pay=0.05 --cap venice=0.03 gives each tool its own ceiling for the run: a paying tool is refused once its cap is spent, venice stops inference at its cap. The run budget counts payments too. Also in config as toolCaps, and in the MCP rialto_agent tool." />
             </ul>
           </div>
         </section>
@@ -385,7 +309,7 @@ function Index() {
               Rialto
             </p>
             <p className="mt-3 max-w-[36ch] text-sm text-ink-2">Not audited. Keep small balances in the agent wallet. The private key never leaves your machine.</p>
-            <p className="mt-3 max-w-[36ch] text-sm text-ink-2">Independent project. Not affiliated with Venice AI or the Solana Foundation. Rialto uses their public APIs like any developer.</p>
+            <p className="mt-3 max-w-[36ch] text-sm text-ink-2">Independent project. Not affiliated with Venice AI, Kinetiq or Hyperliquid. Rialto uses their public APIs like any developer.</p>
             <div className="mt-4 flex items-center gap-2">
               <XLink className="-ml-2" />
               <span className="text-sm text-ink-2">Follow Rialto on X</span>
@@ -393,7 +317,7 @@ function Index() {
           </div>
           <div className="space-y-2 text-sm">
             <p className="font-mono text-xs uppercase tracking-wider text-ink-2">Downloads</p>
-            <p><DownloadLink href="/downloads/rialto-kit-0.14.0.tgz">rialto-kit-0.14.0.tgz</DownloadLink></p>
+            <p><DownloadLink href="/downloads/rialto-kit-0.15.0.tgz">rialto-kit-0.15.0.tgz</DownloadLink></p>
             <p><DownloadLink href="/downloads/rialto-kit-source.zip">Source, zip</DownloadLink></p>
             <p><DownloadLink href="/downloads/SKILL.md">SKILL.md for agents</DownloadLink></p>
           </div>
@@ -401,7 +325,7 @@ function Index() {
             <p className="font-mono text-xs uppercase tracking-wider text-ink-2">Around the bridge</p>
             <p><a className="r-underline text-ink" href="https://docs.venice.ai/guides/integrations/x402-venice-api" rel="noopener">Venice x402 guide</a></p>
             <p><a className="r-underline text-ink" href="https://builtinvenice.ai/" rel="noopener">Built in Venice</a></p>
-            <p><a className="r-underline text-ink" href="https://solscan.io/" rel="noopener">Solana explorer</a></p>
+            <p><a className="r-underline text-ink" href="https://elysium.kinetiq.xyz/explorer" rel="noopener">Elysium explorer</a> · <a className="r-underline text-ink" href="https://elysium.kinetiq.xyz/docs" rel="noopener">Elysium docs</a></p>
             <p><Link className="r-underline text-ink" to="/status">Status</Link> · <a className="r-underline text-ink" href="https://www.x402.org/" rel="noopener">x402 protocol</a> · <a className="r-underline text-ink" href="/llms.txt">llms.txt</a></p>
           </div>
         </div>

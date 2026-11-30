@@ -10,6 +10,7 @@ import { burnRialto, chainVitals, flywheel, pulse, recentTrades, rialtoBurns, ri
 import { runAgent } from "./agent.js";
 import { fundVenice, bestQuote } from "./bridge.js";
 import { resolveConfig } from "./config.js";
+import { elyBridge, elyFund, elyQuote, elySend, elyStatus, elyToken, elyTrades, payFetchBase } from "./elysium.js";
 import { analyzeWallet, balances, chainStatus, sendUsdg } from "./hood.js";
 import { findStock, stockPrice, topPools } from "./stocks.js";
 import { balance as veniceBalance, chat, listModels, transactions, webSearch } from "./venice.js";
@@ -32,7 +33,7 @@ async function guarded<T>(fn: () => Promise<T>) {
 }
 
 export function buildServer(): McpServer {
-  const server = new McpServer({ name: "rialto", version: "0.1.0" });
+  const server = new McpServer({ name: "rialto", version: "0.15.0" });
 
   server.registerTool("rialto_wallet", { description: "The Rialto wallet address plus ETH and USDG balances on Robinhood Chain and the Venice credit balance.", inputSchema: {} }, async () =>
     guarded(async () => {
@@ -88,6 +89,33 @@ export function buildServer(): McpServer {
   );
   server.registerTool("rialto_compare", { description: "Two wallets side by side on the Rialto ledger: rank, balance, tier, wallet number since launch, first day, days held, received, sent, burned, never-sold and day-one flags.", inputSchema: { a: z.string(), b: z.string() } }, async ({ a, b }) =>
     guarded(async () => { const [x, y] = await Promise.all([rialtoRank(a), rialtoRank(b)]); return { a: x, b: y }; }),
+  );
+  server.registerTool("ely_status", { description: "Rialto on Elysium (Hyperliquid's Layer 2): HYPE and USDC on Elysium, USDC on Base, current block. Default: this install's wallet.", inputSchema: { address: z.string().optional() } }, async ({ address }) =>
+    guarded(() => elyStatus(address)),
+  );
+  server.registerTool("ely_token", { description: "An ERC-20 on Elysium (default: the configured Rialto token): name, supply, share at the dead address, price and deepest pool.", inputSchema: { address: z.string().optional() } }, async ({ address }) =>
+    guarded(() => elyToken(address)),
+  );
+  server.registerTool("ely_trades", { description: "Recent trades of a token on its deepest Elysium pool: buys and sells, USD size, price, last hour totals.", inputSchema: { address: z.string().optional(), limit: z.number().optional() } }, async ({ address, limit }) =>
+    guarded(() => elyTrades(address, limit ?? 20)),
+  );
+  server.registerTool("ely_quote", { description: "What an amount of USDC on Elysium lands as on Base through Relay, with cost and time. A quote only: nothing is signed.", inputSchema: { amountUsdc: z.number().positive() } }, async ({ amountUsdc }) =>
+    guarded(async () => { const { quote: _raw, ...q } = await elyQuote(amountUsdc); return q; }),
+  );
+  server.registerTool("ely_pay", { description: "Fetch an HTTPS URL and pay in USDC on Base if it answers 402 with that x402 option. Respects the per-payment ceiling, the host allowlist and the daily limit. Use dryRun to see the price first.", inputSchema: { url: z.string(), method: z.string().optional(), body: z.string().optional(), dryRun: z.boolean().optional() } }, async ({ url, method, body, dryRun }) =>
+    guarded(async () => { const r = await payFetchBase(url, { method, body, dryRun }); return { status: r.response.status, receipt: r.receipt ?? null, requirement: r.requirement ?? null, body: r.text.slice(0, 4000) }; }),
+  );
+  server.registerTool("ely_bridge", { description: "Move USDC from Elysium to USDC on Base for this wallet through Relay. Moves money and spends HYPE for gas: confirm with the user first.", inputSchema: { amountUsdc: z.number().positive() } }, async ({ amountUsdc }) =>
+    guarded(async () => { const log: string[] = []; const r = await elyBridge(amountUsdc, (m) => log.push(m)); return { ...r, log }; }),
+  );
+  server.registerTool("ely_fund", { description: "Turn USDC on Elysium into Venice credit: Relay to Base, then Venice's x402 top-up (minimum 5 USD on arrival). Moves money: confirm with the user first.", inputSchema: { amountUsdc: z.number().nonnegative() } }, async ({ amountUsdc }) =>
+    guarded(async () => { const log: string[] = []; const r = await elyFund(amountUsdc, (m) => log.push(m)); return { ...r, log }; }),
+  );
+  server.registerTool("ely_send", { description: "Send USDC (default) or HYPE from this wallet on Elysium. IRREVERSIBLE: confirm with the user first.", inputSchema: { to: z.string(), amount: z.number().positive(), hype: z.boolean().optional() } }, async ({ to, amount, hype }) =>
+    guarded(() => elySend(to, amount, { hype })),
+  );
+  server.registerTool("receipts", { description: "Every payment this kit signed (x402 payments, Venice top-ups): totals, by host, the last N. Read from the local ledger, costs nothing.", inputSchema: { limit: z.number().int().positive().optional(), since: z.string().optional() } }, async ({ limit, since }) =>
+    guarded(async () => receiptsSummary({ limit, since })),
   );
   server.registerTool("sol_status", { description: "Rialto on Solana: SOL, USDC and Rialto balances of an address (default: this install's Solana wallet), current slot.", inputSchema: { address: z.string().optional() } }, async ({ address }) =>
     guarded(() => solStatus(address)),
@@ -225,7 +253,7 @@ export function buildServer(): McpServer {
 
   server.registerTool(
     "rialto_agent",
-    { description: "Run the budgeted Rialto reference agent on a goal (Venice reasoning + Solana tools + USDC x402 payments). toolCaps sets per-tool USD caps for the run, e.g. { sol_pay: 0.05, venice: 0.03 }.", inputSchema: { goal: z.string(), budgetUsd: z.number().positive().optional(), toolCaps: z.record(z.string(), z.number().nonnegative()).optional(), maxSteps: z.number().int().min(1).max(20).optional() } },
+    { description: "Run the budgeted Rialto reference agent on a goal (Venice reasoning + the tools of the active chain + USDC x402 payments). toolCaps sets per-tool USD caps for the run, e.g. { ely_pay: 0.05, venice: 0.03 }.", inputSchema: { goal: z.string(), budgetUsd: z.number().positive().optional(), toolCaps: z.record(z.string(), z.number().nonnegative()).optional(), maxSteps: z.number().int().min(1).max(20).optional() } },
     async ({ goal, budgetUsd, toolCaps, maxSteps }) =>
       guarded(async () => {
         const events: unknown[] = [];

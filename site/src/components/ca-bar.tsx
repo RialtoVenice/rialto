@@ -1,10 +1,10 @@
 import { useState } from "react";
 
 /**
- * Token contract strip. With an address: a link to the explorer and a copy button. Without one (the Solana mint is not
+ * Token contract strip. With an address: a link to the explorer and a copy button. Without one (the token is not
  * out yet): a clear placeholder instead of an old address nobody should buy.
  */
-export function CaBar({ address, explorer, chart, chain = "Solana", pending = "Contract address drops tomorrow. Only trust the one published here and on @RialtoVenice." }: { address?: string; explorer?: string; chart?: string; chain?: string; pending?: string }) {
+export function CaBar({ address, explorer, chart, chain = "Elysium", pending = "Contract address published here and on @RialtoVenice the moment the token is live." }: { address?: string; explorer?: string; chart?: string; chain?: string; pending?: string }) {
   const [done, setDone] = useState(false);
   const copy = async () => {
     if (!address) return;

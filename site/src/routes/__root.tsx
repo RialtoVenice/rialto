@@ -19,7 +19,7 @@ declare const __HF_DESIGN_INSPECTOR__: boolean;
 
 const DEFAULT_TITLE = "Rialto";
 const DEFAULT_DESCRIPTION =
-  "Venice AI agent kit for Solana. One command installs a wallet-native CLI, an MCP server and a budgeted reference agent that pays in USDC.";
+  "Venice AI agent kit for Elysium, the Layer 2 of Hyperliquid. One command installs a wallet-native CLI, an MCP server and a budgeted reference agent that pays in USDC.";
 
 type AppMeta = {
   og_title?: string | null;
@@ -51,7 +51,7 @@ function buildHead(meta: AppMeta, origin: string) {
   const title = meta.og_title ?? DEFAULT_TITLE;
   const description = meta.og_description ?? DEFAULT_DESCRIPTION;
   // The page's own share card is the clean Rialto OG (absolute URL for crawlers); the feed card reads app-meta.json directly.
-  const ogImage = `${origin}/assets/og.jpg`;
+  const ogImage = `${origin}/assets/og-elysium.jpg`;
   const favicon = "/favicon.svg";
   const ogVideo = toOwnAssetUrl(meta.og_video_url);
 

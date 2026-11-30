@@ -53,10 +53,16 @@ import { Route as ApiPortfolioAddressRouteImport } from './routes/api/portfolio/
 import { Route as ApiLiveTransfersRouteImport } from './routes/api/live/transfers'
 import { Route as ApiLiveTradesRouteImport } from './routes/api/live/trades'
 import { Route as ApiLivePulseRouteImport } from './routes/api/live/pulse'
+import { Route as ApiElyTradesRouteImport } from './routes/api/ely/trades'
+import { Route as ApiElyTokenRouteImport } from './routes/api/ely/token'
+import { Route as ApiElyTickerRouteImport } from './routes/api/ely/ticker'
+import { Route as ApiElyQuoteRouteImport } from './routes/api/ely/quote'
+import { Route as ApiElyChainRouteImport } from './routes/api/ely/chain'
 import { Route as ApiCheckAddressRouteImport } from './routes/api/check/$address'
 import { Route as ApiAccessAddressRouteImport } from './routes/api/access/$address'
 import { Route as ApiTokenWalletAddressRouteImport } from './routes/api/token/wallet/$address'
 import { Route as ApiSolWalletAddressRouteImport } from './routes/api/sol/wallet/$address'
+import { Route as ApiElyWalletAddressRouteImport } from './routes/api/ely/wallet/$address'
 
 const StatusRoute = StatusRouteImport.update({
   id: '/status',
@@ -278,6 +284,31 @@ const ApiLivePulseRoute = ApiLivePulseRouteImport.update({
   path: '/api/live/pulse',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiElyTradesRoute = ApiElyTradesRouteImport.update({
+  id: '/api/ely/trades',
+  path: '/api/ely/trades',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiElyTokenRoute = ApiElyTokenRouteImport.update({
+  id: '/api/ely/token',
+  path: '/api/ely/token',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiElyTickerRoute = ApiElyTickerRouteImport.update({
+  id: '/api/ely/ticker',
+  path: '/api/ely/ticker',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiElyQuoteRoute = ApiElyQuoteRouteImport.update({
+  id: '/api/ely/quote',
+  path: '/api/ely/quote',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiElyChainRoute = ApiElyChainRouteImport.update({
+  id: '/api/ely/chain',
+  path: '/api/ely/chain',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiCheckAddressRoute = ApiCheckAddressRouteImport.update({
   id: '/api/check/$address',
   path: '/api/check/$address',
@@ -296,6 +327,11 @@ const ApiTokenWalletAddressRoute = ApiTokenWalletAddressRouteImport.update({
 const ApiSolWalletAddressRoute = ApiSolWalletAddressRouteImport.update({
   id: '/api/sol/wallet/$address',
   path: '/api/sol/wallet/$address',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiElyWalletAddressRoute = ApiElyWalletAddressRouteImport.update({
+  id: '/api/ely/wallet/$address',
+  path: '/api/ely/wallet/$address',
   getParentRoute: () => rootRouteImport,
 } as any)
 
@@ -323,6 +359,11 @@ export interface FileRoutesByFullPath {
   '/api/': typeof ApiIndexRoute
   '/api/access/$address': typeof ApiAccessAddressRoute
   '/api/check/$address': typeof ApiCheckAddressRoute
+  '/api/ely/chain': typeof ApiElyChainRoute
+  '/api/ely/quote': typeof ApiElyQuoteRoute
+  '/api/ely/ticker': typeof ApiElyTickerRoute
+  '/api/ely/token': typeof ApiElyTokenRoute
+  '/api/ely/trades': typeof ApiElyTradesRoute
   '/api/live/pulse': typeof ApiLivePulseRoute
   '/api/live/trades': typeof ApiLiveTradesRoute
   '/api/live/transfers': typeof ApiLiveTransfersRoute
@@ -346,6 +387,7 @@ export interface FileRoutesByFullPath {
   '/api/access/': typeof ApiAccessIndexRoute
   '/api/stocks/': typeof ApiStocksIndexRoute
   '/api/token/': typeof ApiTokenIndexRoute
+  '/api/ely/wallet/$address': typeof ApiElyWalletAddressRoute
   '/api/sol/wallet/$address': typeof ApiSolWalletAddressRoute
   '/api/token/wallet/$address': typeof ApiTokenWalletAddressRoute
 }
@@ -373,6 +415,11 @@ export interface FileRoutesByTo {
   '/api': typeof ApiIndexRoute
   '/api/access/$address': typeof ApiAccessAddressRoute
   '/api/check/$address': typeof ApiCheckAddressRoute
+  '/api/ely/chain': typeof ApiElyChainRoute
+  '/api/ely/quote': typeof ApiElyQuoteRoute
+  '/api/ely/ticker': typeof ApiElyTickerRoute
+  '/api/ely/token': typeof ApiElyTokenRoute
+  '/api/ely/trades': typeof ApiElyTradesRoute
   '/api/live/pulse': typeof ApiLivePulseRoute
   '/api/live/trades': typeof ApiLiveTradesRoute
   '/api/live/transfers': typeof ApiLiveTransfersRoute
@@ -396,6 +443,7 @@ export interface FileRoutesByTo {
   '/api/access': typeof ApiAccessIndexRoute
   '/api/stocks': typeof ApiStocksIndexRoute
   '/api/token': typeof ApiTokenIndexRoute
+  '/api/ely/wallet/$address': typeof ApiElyWalletAddressRoute
   '/api/sol/wallet/$address': typeof ApiSolWalletAddressRoute
   '/api/token/wallet/$address': typeof ApiTokenWalletAddressRoute
 }
@@ -424,6 +472,11 @@ export interface FileRoutesById {
   '/api/': typeof ApiIndexRoute
   '/api/access/$address': typeof ApiAccessAddressRoute
   '/api/check/$address': typeof ApiCheckAddressRoute
+  '/api/ely/chain': typeof ApiElyChainRoute
+  '/api/ely/quote': typeof ApiElyQuoteRoute
+  '/api/ely/ticker': typeof ApiElyTickerRoute
+  '/api/ely/token': typeof ApiElyTokenRoute
+  '/api/ely/trades': typeof ApiElyTradesRoute
   '/api/live/pulse': typeof ApiLivePulseRoute
   '/api/live/trades': typeof ApiLiveTradesRoute
   '/api/live/transfers': typeof ApiLiveTransfersRoute
@@ -447,6 +500,7 @@ export interface FileRoutesById {
   '/api/access/': typeof ApiAccessIndexRoute
   '/api/stocks/': typeof ApiStocksIndexRoute
   '/api/token/': typeof ApiTokenIndexRoute
+  '/api/ely/wallet/$address': typeof ApiElyWalletAddressRoute
   '/api/sol/wallet/$address': typeof ApiSolWalletAddressRoute
   '/api/token/wallet/$address': typeof ApiTokenWalletAddressRoute
 }
@@ -476,6 +530,11 @@ export interface FileRouteTypes {
     | '/api/'
     | '/api/access/$address'
     | '/api/check/$address'
+    | '/api/ely/chain'
+    | '/api/ely/quote'
+    | '/api/ely/ticker'
+    | '/api/ely/token'
+    | '/api/ely/trades'
     | '/api/live/pulse'
     | '/api/live/trades'
     | '/api/live/transfers'
@@ -499,6 +558,7 @@ export interface FileRouteTypes {
     | '/api/access/'
     | '/api/stocks/'
     | '/api/token/'
+    | '/api/ely/wallet/$address'
     | '/api/sol/wallet/$address'
     | '/api/token/wallet/$address'
   fileRoutesByTo: FileRoutesByTo
@@ -526,6 +586,11 @@ export interface FileRouteTypes {
     | '/api'
     | '/api/access/$address'
     | '/api/check/$address'
+    | '/api/ely/chain'
+    | '/api/ely/quote'
+    | '/api/ely/ticker'
+    | '/api/ely/token'
+    | '/api/ely/trades'
     | '/api/live/pulse'
     | '/api/live/trades'
     | '/api/live/transfers'
@@ -549,6 +614,7 @@ export interface FileRouteTypes {
     | '/api/access'
     | '/api/stocks'
     | '/api/token'
+    | '/api/ely/wallet/$address'
     | '/api/sol/wallet/$address'
     | '/api/token/wallet/$address'
   id:
@@ -576,6 +642,11 @@ export interface FileRouteTypes {
     | '/api/'
     | '/api/access/$address'
     | '/api/check/$address'
+    | '/api/ely/chain'
+    | '/api/ely/quote'
+    | '/api/ely/ticker'
+    | '/api/ely/token'
+    | '/api/ely/trades'
     | '/api/live/pulse'
     | '/api/live/trades'
     | '/api/live/transfers'
@@ -599,6 +670,7 @@ export interface FileRouteTypes {
     | '/api/access/'
     | '/api/stocks/'
     | '/api/token/'
+    | '/api/ely/wallet/$address'
     | '/api/sol/wallet/$address'
     | '/api/token/wallet/$address'
   fileRoutesById: FileRoutesById
@@ -627,6 +699,11 @@ export interface RootRouteChildren {
   ApiIndexRoute: typeof ApiIndexRoute
   ApiAccessAddressRoute: typeof ApiAccessAddressRoute
   ApiCheckAddressRoute: typeof ApiCheckAddressRoute
+  ApiElyChainRoute: typeof ApiElyChainRoute
+  ApiElyQuoteRoute: typeof ApiElyQuoteRoute
+  ApiElyTickerRoute: typeof ApiElyTickerRoute
+  ApiElyTokenRoute: typeof ApiElyTokenRoute
+  ApiElyTradesRoute: typeof ApiElyTradesRoute
   ApiLivePulseRoute: typeof ApiLivePulseRoute
   ApiLiveTradesRoute: typeof ApiLiveTradesRoute
   ApiLiveTransfersRoute: typeof ApiLiveTransfersRoute
@@ -650,6 +727,7 @@ export interface RootRouteChildren {
   ApiAccessIndexRoute: typeof ApiAccessIndexRoute
   ApiStocksIndexRoute: typeof ApiStocksIndexRoute
   ApiTokenIndexRoute: typeof ApiTokenIndexRoute
+  ApiElyWalletAddressRoute: typeof ApiElyWalletAddressRoute
   ApiSolWalletAddressRoute: typeof ApiSolWalletAddressRoute
   ApiTokenWalletAddressRoute: typeof ApiTokenWalletAddressRoute
 }
@@ -964,6 +1042,41 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiLivePulseRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/ely/trades': {
+      id: '/api/ely/trades'
+      path: '/api/ely/trades'
+      fullPath: '/api/ely/trades'
+      preLoaderRoute: typeof ApiElyTradesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/ely/token': {
+      id: '/api/ely/token'
+      path: '/api/ely/token'
+      fullPath: '/api/ely/token'
+      preLoaderRoute: typeof ApiElyTokenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/ely/ticker': {
+      id: '/api/ely/ticker'
+      path: '/api/ely/ticker'
+      fullPath: '/api/ely/ticker'
+      preLoaderRoute: typeof ApiElyTickerRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/ely/quote': {
+      id: '/api/ely/quote'
+      path: '/api/ely/quote'
+      fullPath: '/api/ely/quote'
+      preLoaderRoute: typeof ApiElyQuoteRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/ely/chain': {
+      id: '/api/ely/chain'
+      path: '/api/ely/chain'
+      fullPath: '/api/ely/chain'
+      preLoaderRoute: typeof ApiElyChainRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/check/$address': {
       id: '/api/check/$address'
       path: '/api/check/$address'
@@ -990,6 +1103,13 @@ declare module '@tanstack/react-router' {
       path: '/api/sol/wallet/$address'
       fullPath: '/api/sol/wallet/$address'
       preLoaderRoute: typeof ApiSolWalletAddressRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/ely/wallet/$address': {
+      id: '/api/ely/wallet/$address'
+      path: '/api/ely/wallet/$address'
+      fullPath: '/api/ely/wallet/$address'
+      preLoaderRoute: typeof ApiElyWalletAddressRouteImport
       parentRoute: typeof rootRouteImport
     }
   }
@@ -1019,6 +1139,11 @@ const rootRouteChildren: RootRouteChildren = {
   ApiIndexRoute: ApiIndexRoute,
   ApiAccessAddressRoute: ApiAccessAddressRoute,
   ApiCheckAddressRoute: ApiCheckAddressRoute,
+  ApiElyChainRoute: ApiElyChainRoute,
+  ApiElyQuoteRoute: ApiElyQuoteRoute,
+  ApiElyTickerRoute: ApiElyTickerRoute,
+  ApiElyTokenRoute: ApiElyTokenRoute,
+  ApiElyTradesRoute: ApiElyTradesRoute,
   ApiLivePulseRoute: ApiLivePulseRoute,
   ApiLiveTradesRoute: ApiLiveTradesRoute,
   ApiLiveTransfersRoute: ApiLiveTransfersRoute,
@@ -1042,6 +1167,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiAccessIndexRoute: ApiAccessIndexRoute,
   ApiStocksIndexRoute: ApiStocksIndexRoute,
   ApiTokenIndexRoute: ApiTokenIndexRoute,
+  ApiElyWalletAddressRoute: ApiElyWalletAddressRoute,
   ApiSolWalletAddressRoute: ApiSolWalletAddressRoute,
   ApiTokenWalletAddressRoute: ApiTokenWalletAddressRoute,
 }

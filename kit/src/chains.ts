@@ -3,6 +3,7 @@
  * Robinhood Chain: Arbitrum Orbit L2, chain id 4663, gas in ETH, stablecoin USDG (Paxos Global Dollar).
  * Venice AI settles x402 credit in USDC on Base (chain id 8453).
  */
+import { defineChain } from "viem";
 import { base, robinhood } from "viem/chains";
 
 export { base, robinhood };
@@ -40,3 +41,23 @@ export const RPC_ROBINHOOD_FALLBACKS = [
   "https://rpc.nodeflare.app/robinhood/public",
 ];
 export const RPC_BASE = process.env.RIALTO_RPC_BASE ?? "https://mainnet.base.org";
+
+/**
+ * Elysium: Kinetiq's Layer 2 on Hyperliquid. Arbitrum Orbit settling to HyperEVM, chain id 99901, gas in HYPE.
+ * USDC there is a bridged ERC-20 (6 decimals) without EIP-3009, so x402 payments and Venice top-ups settle in USDC on Base.
+ * Chain id, RPC and the USDC address read from the chain and from Kinetiq's docs on 2026-11-30.
+ */
+export const ELYSIUM_CHAIN_ID = 99901;
+export const RPC_ELYSIUM = process.env.RIALTO_RPC_ELYSIUM ?? "https://rpc.elysium.kinetiq.xyz";
+export const ELYSIUM_EXPLORER = "https://elysium.kinetiq.xyz/explorer";
+export const ELYSIUM_USDC_ADDRESS = "0xb47c4C8F73F009CC0C0d3f92B388d13E293F0B65" as const;
+export const GECKOTERMINAL_ELYSIUM = "elysium";
+export const elysium = defineChain({
+  id: ELYSIUM_CHAIN_ID,
+  name: "Elysium",
+  nativeCurrency: { name: "HYPE", symbol: "HYPE", decimals: 18 },
+  rpcUrls: { default: { http: [RPC_ELYSIUM] } },
+  blockExplorers: { default: { name: "Elysium Explorer", url: ELYSIUM_EXPLORER } },
+});
+/** Native USDC on Base: EIP-712 domain used for EIP-3009 signatures. */
+export const BASE_USDC_EIP712 = { name: "USD Coin", version: "2" } as const;

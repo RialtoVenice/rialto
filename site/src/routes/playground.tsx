@@ -129,8 +129,8 @@ function Playground() {
             {err && <p className="mt-4 rounded-xl border border-brick/30 bg-brick-tint px-4 py-3 text-sm text-ink">{err}</p>}
             {needsCredit && address && (
               <div className="mt-4 rounded-xl border border-line bg-paper p-4 text-sm text-ink-2">
-                <p>This wallet has no Venice credit yet. Fund it from Solana with the kit (USDC in, credit out, same address):</p>
-                <div className="mt-2"><CopyCommand command="rialto sol fund 5" /></div>
+                <p>This wallet has no Venice credit yet. Fund it from Elysium with the kit (USDC in, credit out, same address):</p>
+                <div className="mt-2"><CopyCommand command="rialto ely fund 6" /></div>
                 <p className="mt-2">Or top up at venice.ai with USDC on Base for {address}.</p>
               </div>
             )}
@@ -170,7 +170,7 @@ function Playground() {
               <ol className="mt-2 list-decimal space-y-1 pl-5">
                 <li>Your wallet signs a plain SIWE message for api.venice.ai. One signature per request, five minute expiry, single use.</li>
                 <li>This site forwards the request to Venice with that signature and returns the answer. It stores nothing.</li>
-                <li>Venice deducts the cost from the credit of that address. Fund it with <code className="font-mono text-ink">rialto sol fund</code> from USDC on Solana.</li>
+                <li>Venice deducts the cost from the credit of that address. Fund it with <code className="font-mono text-ink">rialto ely fund</code> from USDC on Elysium.</li>
               </ol>
               <p className="mt-3">Prefer a terminal? <code className="font-mono text-ink">rialto chat "…"</code> does the same without popups.</p>
             </div>
