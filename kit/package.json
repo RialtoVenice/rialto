@@ -1,6 +1,6 @@
 {
   "name": "rialto-kit",
-  "version": "0.15.0",
+  "version": "0.15.1",
   "description": "Venice AI agent kit on Elysium, the Layer 2 of Hyperliquid: wallet-native CLI, MCP server, USDC x402 payments, Elysium to Venice credit funding and a budgeted reference agent.",
   "license": "MIT",
   "type": "module",

@@ -8,7 +8,7 @@ import { getEly, getOrigin, type ElyData } from "../lib/live.functions";
 import { Ticker } from "../components/ticker";
 import { ELYSIUM_CHART, ELYSIUM_EXPLORER_TOKEN, ELYSIUM_TOKEN, PRIMARY_ORIGIN, X_URL } from "../lib/site";
 
-const tarballUrl = (origin: string) => `${origin}/downloads/rialto-kit-0.15.0.tgz`;
+const tarballUrl = (origin: string) => `${origin}/downloads/rialto-kit-0.15.1.tgz`;
 
 const JSON_LD = JSON.stringify({
   "@context": "https://schema.org",
@@ -99,6 +99,7 @@ const TOOLS: { name: string; what: string }[] = [
 ];
 
 const CA_PENDING = "Contract address published here and on @RialtoVenice the moment the token is live. Anything else is not ours.";
+const LIVE_SINCE = "November 30, 2026";
 
 function Index() {
   const { origin, ely } = Route.useLoaderData() as { origin: string; ely: ElyData | null };
@@ -109,16 +110,20 @@ function Index() {
   const SITE_URL = origin || PRIMARY_ORIGIN;
   const TARBALL = tarballUrl(SITE_URL);
   const INSTALL = `npx ${TARBALL} ely init`;
-  const caBar = <CaBar chain="Elysium" pending={CA_PENDING} address={ELYSIUM_TOKEN || undefined} explorer={ELYSIUM_TOKEN ? ELYSIUM_EXPLORER_TOKEN(ELYSIUM_TOKEN) : undefined} chart={ELYSIUM_TOKEN ? ELYSIUM_CHART(ELYSIUM_TOKEN) : undefined} />;
+  const chartUrl = ELYSIUM_TOKEN ? (st?.chartUrl ?? ELYSIUM_CHART(ELYSIUM_TOKEN)) : undefined;
+  const caBar = <CaBar chain="Elysium" pending={CA_PENDING} address={ELYSIUM_TOKEN || undefined} explorer={ELYSIUM_TOKEN ? ELYSIUM_EXPLORER_TOKEN(ELYSIUM_TOKEN) : undefined} chart={chartUrl} />;
+  const hour = ely?.trades?.lastHour ?? st?.lastHour ?? null;
+  const holders = ely?.holders ?? null;
   const tickerItems = [
-    ...(ely?.chain ? [{ k: "Elysium block", v: fmt(ely.chain.block) }] : []),
-    ...(ely?.chain?.hypePriceUsd ? [{ k: "HYPE", v: `$${fmt(ely.chain.hypePriceUsd, 2)}` }] : []),
-    ...(quote ? [{ k: `${quote.from.usdc} USDC to Base`, v: `${quote.to.usdc.toFixed(2)} (${quote.costPct}% cost)` }] : []),
     ...(st?.priceUsd ? [{ k: "Rialto", v: usd(st.priceUsd), tone: "brick" as const }] : []),
     ...(st && st.change24hPct !== null ? [{ k: "24h", v: `${st.change24hPct > 0 ? "+" : ""}${st.change24hPct}%`, tone: st.change24hPct >= 0 ? ("up" as const) : ("down" as const) }] : []),
     ...(st?.volume24hUsd ? [{ k: "24h volume", v: `$${fmt(st.volume24hUsd)}` }] : []),
     ...(st?.liquidityUsd ? [{ k: "liquidity", v: `$${fmt(st.liquidityUsd)}` }] : []),
-    ...(ely?.trades ? [{ k: "last hour", v: `${ely.trades.lastHour.buys} buys / ${ely.trades.lastHour.sells} sells`, tone: ely.trades.lastHour.buys >= ely.trades.lastHour.sells ? ("up" as const) : ("down" as const) }] : []),
+    ...(holders ? [{ k: "holders", v: fmt(holders.holders) }] : []),
+    ...(hour ? [{ k: "last hour", v: `${hour.buys} buys / ${hour.sells} sells`, tone: hour.buys >= hour.sells ? ("up" as const) : ("down" as const) }] : []),
+    ...(ely?.chain ? [{ k: "Elysium block", v: fmt(ely.chain.block) }] : []),
+    ...(ely?.chain?.hypePriceUsd ? [{ k: "HYPE", v: `$${fmt(ely.chain.hypePriceUsd, 2)}` }] : []),
+    ...(quote ? [{ k: `${quote.from.usdc} USDC to Base`, v: `${quote.to.usdc.toFixed(2)} (${quote.costPct}% cost)` }] : []),
   ];
   return (
     <>
@@ -138,7 +143,7 @@ function Index() {
           <a href="#token" className="r-underline hover:text-ink">Token</a>
           <a href="#faq" className="r-underline hidden hover:text-ink md:inline">FAQ</a>
           <a href="#downloads" className="r-underline hidden hover:text-ink sm:inline">Downloads</a>
-          <a href={ELYSIUM_TOKEN ? ELYSIUM_CHART(ELYSIUM_TOKEN) : "#token"} rel="noopener" target={ELYSIUM_TOKEN ? "_blank" : undefined} className="r-primary inline-flex items-center gap-1.5 rounded-lg bg-brick px-3 py-1.5 text-sm font-medium text-white transition hover:bg-brick-2">{ELYSIUM_TOKEN ? "Buy Rialto" : "Rialto on Elysium"}</a>
+          <a href={chartUrl ?? "#token"} rel="noopener" target={ELYSIUM_TOKEN ? "_blank" : undefined} className="r-primary inline-flex items-center gap-1.5 rounded-lg bg-brick px-3 py-1.5 text-sm font-medium text-white transition hover:bg-brick-2">{ELYSIUM_TOKEN ? "Rialto chart" : "Rialto on Elysium"}</a>
           <XLink />
           <ThemeToggle />
         </nav>
@@ -216,8 +221,8 @@ function Index() {
         <section id="token" className="border-t border-line bg-panel">
           <div className="mx-auto max-w-6xl px-6 py-20">
             <p className="font-mono text-xs uppercase tracking-wider text-brick">The Rialto token</p>
-            <h2 className="mt-3 text-3xl font-semibold tracking-tight text-ink md:text-4xl">Rialto launches on Elysium.</h2>
-            <p className="mt-4 max-w-[62ch] text-ink-2">A new token on Elysium, launched by us. The contract address is published here and on X the moment it goes live, nowhere else first. Anything claiming to be Rialto on Elysium before that is not ours.</p>
+            <h2 className="mt-3 text-3xl font-semibold tracking-tight text-ink md:text-4xl">{ELYSIUM_TOKEN ? "Rialto is live on Elysium." : "Rialto launches on Elysium."}</h2>
+            <p className="mt-4 max-w-[62ch] text-ink-2">{ELYSIUM_TOKEN ? `A new token on Elysium, launched by us, live since ${LIVE_SINCE}. One address is ours: the one below, also posted by @RialtoVenice. Check it character by character; anything else claiming to be Rialto on Elysium is not ours.` : "A new token on Elysium, launched by us. The contract address is published here and on X the moment it goes live, nowhere else first. Anything claiming to be Rialto on Elysium before that is not ours."}</p>
             <div className="mt-6">{caBar}</div>
             {st ? (
               <div className="mt-8 grid gap-6 lg:grid-cols-[1fr_380px]">
@@ -231,7 +236,7 @@ function Index() {
                     <div><dt className="font-mono text-xs text-ink-2">24h volume</dt><dd className="mt-1 text-lg font-semibold tracking-tight text-ink">{st.volume24hUsd ? `$${fmt(st.volume24hUsd)}` : "n/a"}</dd></div>
                     <div><dt className="font-mono text-xs text-ink-2">Supply</dt><dd className="mt-1 text-lg font-semibold tracking-tight text-ink">{fmt(st.supply)}</dd></div>
                   </dl>
-                  <p className="mt-4 text-xs text-ink-2">{st.pool ? `Deepest pool: ${st.pool.name} on ${st.pool.dex}. ` : ""}{st.pools} pool{st.pools === 1 ? "" : "s"} list the token. {fmt(st.atDeadAddress)} Rialto ({st.atDeadPct}%) sit at the dead address. Supply read from the chain, price from GeckoTerminal. Same data: /api/ely/token</p>
+                  <p className="mt-4 text-xs text-ink-2">{st.pool ? `Deepest pool: ${st.pool.name} on ${st.pool.dex}. ` : ""}{st.pools === 1 ? "1 pool lists" : `${st.pools} pools list`} the token. {fmt(st.atDeadAddress)} Rialto ({st.atDeadPct}%) sit at the dead address. Supply read from the chain, price from {st.source === "dexscreener" ? "DexScreener" : "GeckoTerminal"}. Same data: /api/ely/token</p>
                 </div>
                 <div className="rounded-xl border border-line bg-paper p-6">
                   <p className="font-mono text-xs uppercase tracking-wider text-ink-2">Last hour</p>
@@ -245,10 +250,28 @@ function Index() {
                         ))}
                       </ul>
                     </>
+                  ) : hour ? (
+                    <>
+                      <p className="mt-2 text-3xl font-semibold tracking-tight text-ink">{hour.buys} <span className="text-base font-medium text-ink-2">buys</span> · {hour.sells} <span className="text-base font-medium text-ink-2">sells</span></p>
+                      <p className="mt-1 text-sm text-ink-2">Counts from DexScreener. The trade-by-trade tape appears here once GeckoTerminal lists the pool.</p>
+                      {st.chartUrl && <p className="mt-4"><a className="r-underline text-sm font-medium text-brick" href={st.chartUrl} target="_blank" rel="noopener">Open the chart</a></p>}
+                    </>
                   ) : (
                     <p className="mt-2 text-sm text-ink-2">No pool lists the token yet.</p>
                   )}
                 </div>
+                {holders && (
+                  <div className="rounded-xl border border-line bg-paper p-6 lg:col-span-2">
+                    <p className="font-mono text-xs uppercase tracking-wider text-ink-2">Holders, replayed from every transfer</p>
+                    <p className="mt-2 text-3xl font-semibold tracking-tight text-ink">{fmt(holders.holders)} <span className="text-base font-medium text-ink-2">addresses · {fmt(holders.transfers)} transfers · top 10 hold {holders.top10SharePct}%</span></p>
+                    <ul className="mt-4 divide-y divide-line">
+                      {holders.top.map((h, i) => (
+                        <li key={h.address} className="grid grid-cols-[auto_auto_1fr_auto] items-baseline gap-4 py-2 text-sm"><span className="font-mono text-xs text-ink-2">{i + 1}</span><a className="r-underline font-mono text-xs text-ink" href={h.explorerUrl} target="_blank" rel="noopener">{h.address.slice(0, 6)}…{h.address.slice(-4)}</a><span className="truncate text-xs text-ink-2">{h.label}</span><span className="font-mono text-xs text-ink">{h.sharePct}%</span></li>
+                      ))}
+                    </ul>
+                    <p className="mt-3 text-xs text-ink-2">An address holds what it received minus what it sent, counted from the first transfer (block {fmt(holders.firstBlock)}) to block {fmt(holders.asOfBlock)}. Contracts such as the liquidity pool are flagged, not hidden. Same data: /api/ely/holders</p>
+                  </div>
+                )}
               </div>
             ) : (
               <div className="mt-8 grid gap-6 md:grid-cols-3">
@@ -266,7 +289,7 @@ function Index() {
                 </div>
               </div>
             )}
-            <p className="mt-6 text-sm text-ink-2">Set the token in the kit when it drops: <code className="font-mono text-ink">rialto ely config token &lt;address&gt;</code>.</p>
+            <p className="mt-6 text-sm text-ink-2">Read it yourself: <code className="font-mono text-ink">rialto ely token</code> and <code className="font-mono text-ink">rialto ely trades</code> use this address by default since kit 0.15.1.</p>
           </div>
         </section>
 
@@ -279,7 +302,7 @@ function Index() {
             <Faq q="What does funding cost?">{`Two transactions on Elysium, paid in HYPE, and the bridge fee${quote ? `: right now ${quote.from.usdc} USDC lands as ${quote.to.usdc.toFixed(2)} on Base (${quote.costPct}%)` : ""}. Venice's minimum top-up is 5 USD. On Base, top-ups and payments are signatures and cost no gas.`}</Faq>
             <Faq q="What does a payment look like?">An x402 endpoint answers 402 with the price in USDC on Base. The kit signs an authorization for that exact amount and the server's facilitator settles it. One request, one receipt, no account.</Faq>
             <Faq q="What are the guardrails?">A per-payment ceiling (maxPaymentUsdg, in dollars), per-tool caps, a daily limit, an optional allowlist of hosts the payer may pay, a hard budget per agent run, and a confirmation line on every irreversible command.</Faq>
-            <Faq q="Where is the token?">On Elysium, at an address we publish here and on X the moment it goes live. Only trust the address printed on this page.</Faq>
+            <Faq q="Where is the token?">{`On Elysium, at ${ELYSIUM_TOKEN}. It is printed with a copy button at the top of this page and posted by @RialtoVenice. Only trust that address.`}</Faq>
             <Faq q="Can an agent use it without a human?">Yes, within the limits you set. The MCP tools expose balances, the token, payments and Venice inference; funding, bridging and sends are marked so the agent asks first.</Faq>
             <Faq q="What is tested, and what is not?">Every read, the bridge quote and every guard run against the live chain and a real 402. The bridge itself, two transactions on Elysium, has not been run with real funds yet. Start small.</Faq>
           </div>
@@ -290,6 +313,7 @@ function Index() {
           <div className="mx-auto max-w-6xl px-6 py-20">
             <h2 className="text-3xl font-semibold tracking-tight text-ink md:text-4xl">What changed</h2>
             <ul className="mt-10 divide-y divide-line border-y border-line">
+              <Change date="Nov 30, 2026" what="The Rialto token is live on Elysium: 0x9B0fAE00a044Acf03dC171Fc0C7695689811ee4a, 1,000,000,000 created, first transfer in block 14,032,799 at 22:34 UTC. The site reads it from the chain: supply, and holders replayed from every transfer (/api/ely/holders). Price, liquidity and last-hour counts come from DexScreener until GeckoTerminal lists the pool. Kit 0.15.1 uses this address by default." />
               <Change date="Nov 30, 2026" what="Rialto launches on Elysium, the Layer 2 of Hyperliquid. Kit 0.15.0: rialto ely init, status, quote, bridge, fund, pay, token, trades and send. Funding goes from USDC on Elysium to Base through Relay, then Venice's own x402 top-up, inside the same wallet; x402 payments are signed in USDC on Base. The guards are unchanged: per-payment ceiling, per-tool caps, daily limit, allowlist, receipts. New: a payment that got no answer is recorded and counts against the daily limit. Not yet run with real funds: the two bridge transactions on Elysium. The token section fills in the day the address is published." />
               <Change date="Nov 13, 2026" what="Kit 0.14.0: one key, end to end. The key that pays the Venice top-up is the key that signs in and spends the credit. Also fixed: a per-tool cap larger than the per-payment ceiling used to replace it; the payer now applies the tighter of the two." />
               <Change date="Nov 12, 2026" what="Kit 0.13.0: a daily limit. rialto config dailyLimitUsd 2 caps the x402 payments the wallet signs per UTC day, across every run, the CLI and the MCP server. The payer checks the receipts ledger before signing and refuses what would cross the limit. Per-run caps stop one run; this stops a hundred." />
@@ -317,7 +341,7 @@ function Index() {
           </div>
           <div className="space-y-2 text-sm">
             <p className="font-mono text-xs uppercase tracking-wider text-ink-2">Downloads</p>
-            <p><DownloadLink href="/downloads/rialto-kit-0.15.0.tgz">rialto-kit-0.15.0.tgz</DownloadLink></p>
+            <p><DownloadLink href="/downloads/rialto-kit-0.15.1.tgz">rialto-kit-0.15.1.tgz</DownloadLink></p>
             <p><DownloadLink href="/downloads/rialto-kit-source.zip">Source, zip</DownloadLink></p>
             <p><DownloadLink href="/downloads/SKILL.md">SKILL.md for agents</DownloadLink></p>
           </div>

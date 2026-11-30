@@ -52,6 +52,8 @@ export const RPC_ELYSIUM = process.env.RIALTO_RPC_ELYSIUM ?? "https://rpc.elysiu
 export const ELYSIUM_EXPLORER = "https://elysium.kinetiq.xyz/explorer";
 export const ELYSIUM_USDC_ADDRESS = "0xb47c4C8F73F009CC0C0d3f92B388d13E293F0B65" as const;
 export const GECKOTERMINAL_ELYSIUM = "elysium";
+/** The Rialto token on Elysium: ERC-20, 18 decimals, 1,000,000,000 created, live since 2026-11-30 (first transfer in block 14,032,799). */
+export const RIALTO_ELYSIUM_TOKEN = "0x9B0fAE00a044Acf03dC171Fc0C7695689811ee4a" as const;
 export const elysium = defineChain({
   id: ELYSIUM_CHAIN_ID,
   name: "Elysium",

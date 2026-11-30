@@ -8,7 +8,7 @@ import { burnRialto, chainVitals, flywheel, recentTrades, rialtoBurns, rialtoHis
 import { isAddress, type Address } from "viem";
 import { runAgent, parseToolCaps } from "./agent.js";
 import { fundVenice, bestQuote, bridgeUsdgToBase } from "./bridge.js";
-import { BASE_USDC_ADDRESS, ELYSIUM_CHAIN_ID, ELYSIUM_EXPLORER, ELYSIUM_USDC_ADDRESS, ROBINHOOD_EXPLORER, RPC_ELYSIUM, USDG_ADDRESS } from "./chains.js";
+import { BASE_USDC_ADDRESS, ELYSIUM_CHAIN_ID, ELYSIUM_EXPLORER, ELYSIUM_USDC_ADDRESS, RIALTO_ELYSIUM_TOKEN, ROBINHOOD_EXPLORER, RPC_ELYSIUM, USDG_ADDRESS } from "./chains.js";
 import { activeChain, CONFIG_PATH, ensureWallet, readConfig, resolveConfig, writeConfig } from "./config.js";
 import { elyBridge, elyFund, elyQuote, elySend, elyStatus, elyToken, elyTrades, payFetchBase } from "./elysium.js";
 import { analyzeWallet, balances, chainStatus, sendUsdg } from "./hood.js";
@@ -507,12 +507,12 @@ ely
   });
 ely
   .command("config <key> [value]")
-  .description("Elysium settings: token (the Rialto token address). Without a value, prints the current one")
+  .description("Elysium settings: token (the address the token commands read by default; the Rialto token unless set). Without a value, prints the current one")
   .action((key: string, value?: string) => {
     try {
       if (key !== "token") throw new Error("known keys: token");
       const cfg = readConfig();
-      if (value === undefined) return out({ token: process.env.RIALTO_ELYSIUM_TOKEN ?? cfg.elysiumToken ?? null });
+      if (value === undefined) return out({ token: process.env.RIALTO_ELYSIUM_TOKEN ?? cfg.elysiumToken ?? RIALTO_ELYSIUM_TOKEN });
       if (!isAddress(value)) throw new Error(`Not an EVM address: ${value}`);
       writeConfig({ ...cfg, elysiumToken: value });
       out(`Rialto token on Elysium set to ${value}`);
@@ -522,7 +522,7 @@ ely
   });
 ely
   .command("token [address]")
-  .description("An ERC-20 on Elysium (default: the configured Rialto token): name, supply, share at the dead address, price and deepest pool")
+  .description("An ERC-20 on Elysium (default: the Rialto token): name, supply, share at the dead address, price and deepest pool")
   .action(async (address: string | undefined) => {
     try {
       out(await elyToken(address));

@@ -1,6 +1,7 @@
 /**
  * Rialto on Elysium, server side: the chain, any wallet's balances, the bridge quote to Base, and the token once its
- * address is published (identity and supply from the chain, price and the trade tape from GeckoTerminal).
+ * address is published (identity, supply and holders from the chain; price and the trade tape from GeckoTerminal, or
+ * from DexScreener while GeckoTerminal has not listed the pool yet).
  * Elysium is Kinetiq's Layer 2 on Hyperliquid: chain id 99901, gas in HYPE. One public RPC (RIALTO_RPC_ELYSIUM to
  * override). Results are cached in memory for a few seconds so the public endpoints are barely touched.
  */
@@ -59,6 +60,31 @@ async function gecko<T>(path: string): Promise<T> {
   return (await res.json()) as T;
 }
 
+type DexPair = {
+  chainId: string;
+  dexId: string;
+  labels?: string[];
+  url: string;
+  pairAddress: string;
+  baseToken: { address: string; symbol: string };
+  quoteToken: { address: string; symbol: string };
+  priceUsd?: string;
+  txns?: { h1?: { buys: number; sells: number } };
+  volume?: { h24?: number };
+  priceChange?: { h24?: number };
+  liquidity?: { usd?: number; base?: number };
+};
+
+/** Pairs DexScreener lists for the token on Elysium where it is the base token, deepest first. Empty when it lists none. */
+function dexPairs(token: Address) {
+  return cached(`dex:${token.toLowerCase()}`, 20_000, async () => {
+    const res = await fetch(`https://api.dexscreener.com/latest/dex/tokens/${token}`, { headers: { accept: "application/json" }, signal: AbortSignal.timeout(15_000) });
+    if (!res.ok) throw new Error(`DexScreener ${res.status}`);
+    const d = (await res.json()) as { pairs?: DexPair[] | null };
+    return (d.pairs ?? []).filter((x) => x.chainId === NET && x.baseToken.address.toLowerCase() === token.toLowerCase()).sort((a, b) => (b.liquidity?.usd ?? 0) - (a.liquidity?.usd ?? 0));
+  });
+}
+
 /** Latest block, its time, the gas price, and HYPE in USD (from the deepest WHYPE pool on Elysium). */
 export function elyChain() {
   return cached("chain", 8_000, async () => {
@@ -99,7 +125,11 @@ type GtPool = {
 function pools(token: Address) {
   return cached(`pools:${token.toLowerCase()}`, 30_000, async () => {
     const id = `${NET}_${token.toLowerCase()}`;
-    const d = await gecko<{ data: GtPool[] }>(`/networks/${NET}/tokens/${token}/pools?page=1`);
+    // A token GeckoTerminal has not indexed yet answers 404: that is "no pool", not a failure.
+    const d = await gecko<{ data: GtPool[] }>(`/networks/${NET}/tokens/${token}/pools?page=1`).catch((e) => {
+      if (/ 404$/.test((e as Error).message)) return { data: [] as GtPool[] };
+      throw e;
+    });
     return d.data
       .map((pool) => {
         const isBase = pool.relationships.base_token.data.id === id;
@@ -126,8 +156,27 @@ export function elyTokenStats(tokenIn?: string | null) {
     const list = await pools(token).catch(() => []);
     const best = list[0];
     const a = best?.pool.attributes;
-    // GeckoTerminal states the 24h change for the pool's base token; only report it when that is this token.
-    const change = best?.isBase ? num(a?.price_change_percentage?.h24) : null;
+    let market: { priceUsd: number | null; change24hPct: number | null; liquidityUsd: number | null; volume24hUsd: number | null; pool: { name: string; address: string; dex: string } | null; pools: number; lastHour: { buys: number; sells: number } | null; chartUrl: string | null; source: "geckoterminal" | "dexscreener" | null } = {
+      priceUsd: best?.priceUsd ?? null,
+      // GeckoTerminal states the 24h change for the pool's base token; only report it when that is this token.
+      change24hPct: best?.isBase ? num(a?.price_change_percentage?.h24) : null,
+      liquidityUsd: num(a?.reserve_in_usd),
+      volume24hUsd: num(a?.volume_usd?.h24),
+      pool: a ? { name: a.name, address: a.address, dex: best!.pool.relationships.dex?.data?.id ?? "" } : null,
+      pools: list.length,
+      lastHour: null,
+      chartUrl: null,
+      source: best ? "geckoterminal" : null,
+    };
+    const dex = (await dexPairs(token).catch(() => []))[0];
+    if (dex) {
+      market.lastHour = dex.txns?.h1 ?? null;
+      market.chartUrl = dex.url;
+      // A pool GeckoTerminal has not indexed yet: DexScreener's figures for the deepest pair.
+      if (market.priceUsd === null) {
+        market = { ...market, priceUsd: num(dex.priceUsd), change24hPct: dex.priceChange?.h24 ?? null, liquidityUsd: dex.liquidity?.usd ?? null, volume24hUsd: dex.volume?.h24 ?? null, pool: { name: `${dex.baseToken.symbol} / ${dex.quoteToken.symbol}`, address: dex.pairAddress, dex: [dex.dexId, ...(dex.labels ?? [])].join(" ") }, pools: 1, source: "dexscreener" };
+      }
+    }
     return {
       chain: "elysium",
       token,
@@ -137,14 +186,81 @@ export function elyTokenStats(tokenIn?: string | null) {
       supply,
       atDeadAddress: atDead,
       atDeadPct: supply > 0 ? Math.round((atDead / supply) * 10000) / 100 : 0,
-      priceUsd: best?.priceUsd ?? null,
-      change24hPct: change,
-      fdvUsd: best?.priceUsd != null ? Math.round(best.priceUsd * supply * 100) / 100 : null,
-      liquidityUsd: num(a?.reserve_in_usd),
-      volume24hUsd: num(a?.volume_usd?.h24),
-      pool: a ? { name: a.name, address: a.address, dex: best!.pool.relationships.dex?.data?.id ?? "" } : null,
-      pools: list.length,
+      ...market,
+      fdvUsd: market.priceUsd !== null ? Math.round(market.priceUsd * supply * 100) / 100 : null,
       explorerUrl: `${ELYSIUM_EXPLORER}/token/${token}`,
+      fetchedAt: new Date().toISOString(),
+    };
+  });
+}
+
+const TRANSFER = "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef";
+const ZERO = "0x0000000000000000000000000000000000000000";
+type Ledger = { balances: Map<string, bigint>; transfers: number; firstBlock: number | null; lastBlock: number; minted: bigint; burned: bigint };
+const LEDGERS = new Map<string, Ledger>();
+
+/** Transfer logs of the token for a block range. The RPC caps a response, so a refused range is split in two. */
+async function transferLogs(token: Address, from: number, to: number, depth = 0): Promise<{ topics: string[]; data: string; blockNumber: string }[]> {
+  const res = await fetch(rpcUrl(), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "eth_getLogs", params: [{ address: token, topics: [TRANSFER], fromBlock: `0x${from.toString(16)}`, toBlock: `0x${to.toString(16)}` }] }), signal: AbortSignal.timeout(25_000) });
+  const j = (await res.json()) as { result?: { topics: string[]; data: string; blockNumber: string }[]; error?: { message: string } };
+  if (j.result) return j.result;
+  if (depth >= 12 || to <= from) throw new Error(`The RPC refused the transfer history (${j.error?.message ?? "no result"}).`);
+  const mid = Math.floor((from + to) / 2);
+  return [...(await transferLogs(token, from, mid, depth + 1)), ...(await transferLogs(token, mid + 1, to, depth + 1))];
+}
+
+/**
+ * Holders of a token on Elysium (default: the Rialto token), replayed from every Transfer since its first block: an
+ * address holds what it received minus what it sent. The ledger is kept in memory and only new blocks are read after
+ * the first pass. Contracts (the pool, routers) are flagged, not hidden.
+ */
+export function elyHolders(tokenIn?: string | null, top = 10) {
+  const token = resolveToken(tokenIn);
+  const key = token.toLowerCase();
+  const rows = Math.min(Math.max(1, Number.isFinite(top) ? top : 10), 50);
+  return cached(`holders:${key}`, 30_000, async () => {
+    const c = client();
+    const [head, decimals, supplyRaw] = await Promise.all([c.getBlockNumber(), c.readContract({ address: token, abi: erc20Abi, functionName: "decimals" }), c.readContract({ address: token, abi: erc20Abi, functionName: "totalSupply" })]);
+    const ledger = LEDGERS.get(key) ?? { balances: new Map<string, bigint>(), transfers: 0, firstBlock: null, lastBlock: 0, minted: 0n, burned: 0n };
+    const logs = await transferLogs(token, ledger.lastBlock + 1, Number(head));
+    for (const l of logs) {
+      if (l.topics.length < 3) continue;
+      const from = `0x${l.topics[1].slice(26)}`;
+      const to = `0x${l.topics[2].slice(26)}`;
+      const value = BigInt(l.data === "0x" ? "0x0" : l.data);
+      if (from === ZERO) ledger.minted += value;
+      else ledger.balances.set(from, (ledger.balances.get(from) ?? 0n) - value);
+      if (to === ZERO) ledger.burned += value;
+      else ledger.balances.set(to, (ledger.balances.get(to) ?? 0n) + value);
+      ledger.transfers += 1;
+      if (ledger.firstBlock === null) ledger.firstBlock = Number(BigInt(l.blockNumber));
+    }
+    ledger.lastBlock = Number(head);
+    LEDGERS.set(key, ledger);
+    const supply = Number(formatUnits(supplyRaw, decimals));
+    const held = [...ledger.balances.entries()].filter(([, v]) => v > 0n).sort((a, b) => (b[1] > a[1] ? 1 : b[1] < a[1] ? -1 : 0));
+    const pct = (v: bigint) => (supply > 0 ? Math.round((Number(formatUnits(v, decimals)) / supply) * 10000) / 100 : 0);
+    // The contract whose balance matches the pool's token side is the liquidity, not a whale: name it.
+    const poolSide = (await dexPairs(token).catch(() => []))[0]?.liquidity?.base ?? null;
+    const isPool = (balance: number) => poolSide !== null && poolSide > 0 && Math.abs(balance - poolSide) / poolSide < 0.02;
+    const topRows = await Promise.all(
+      held.slice(0, rows).map(async ([address, v]) => {
+        const code = await c.getCode({ address: address as Address }).catch(() => undefined);
+        const isContract = !!code && code !== "0x";
+        const balance = Number(formatUnits(v, decimals));
+        return { address, balance, sharePct: pct(v), isContract, label: address === DEAD.toLowerCase() ? "dead address" : isContract ? (isPool(balance) ? "liquidity pool" : "contract") : "wallet", explorerUrl: `${ELYSIUM_EXPLORER}/address/${address}` };
+      }),
+    );
+    return {
+      chain: "elysium",
+      token,
+      holders: held.length,
+      transfers: ledger.transfers,
+      top10SharePct: Math.round(held.slice(0, 10).reduce((s2, [, v]) => s2 + pct(v), 0) * 100) / 100,
+      burnedToZero: Number(formatUnits(ledger.burned, decimals)),
+      top: topRows,
+      firstBlock: ledger.firstBlock,
+      asOfBlock: ledger.lastBlock,
       fetchedAt: new Date().toISOString(),
     };
   });
@@ -156,7 +272,7 @@ export function elyTrades(tokenIn?: string | null, limit = 40) {
   const rows = Math.min(Math.max(1, Number.isFinite(limit) ? limit : 40), 100);
   return cached(`trades:${token.toLowerCase()}`, 15_000, async () => {
     const best = (await pools(token))[0];
-    if (!best) throw new Error(`No pool lists ${token} on GeckoTerminal yet.`);
+    if (!best) throw new Error("GeckoTerminal has not listed the pool yet. The trade-by-trade tape appears here once it does; price and last-hour counts are on /api/ely/token.");
     const pool = best.pool.attributes.address;
     type GtTrade = { attributes: { block_timestamp: string; volume_in_usd: string; tx_hash: string; tx_from_address: string; from_token_amount: string; to_token_amount: string; to_token_address: string; price_from_in_usd: string; price_to_in_usd: string } };
     const d = await gecko<{ data: GtTrade[] }>(`/networks/${NET}/pools/${pool}/trades?trade_volume_in_usd_greater_than=0`);

@@ -33,7 +33,7 @@ async function guarded<T>(fn: () => Promise<T>) {
 }
 
 export function buildServer(): McpServer {
-  const server = new McpServer({ name: "rialto", version: "0.15.0" });
+  const server = new McpServer({ name: "rialto", version: "0.15.1" });
 
   server.registerTool("rialto_wallet", { description: "The Rialto wallet address plus ETH and USDG balances on Robinhood Chain and the Venice credit balance.", inputSchema: {} }, async () =>
     guarded(async () => {
@@ -93,7 +93,7 @@ export function buildServer(): McpServer {
   server.registerTool("ely_status", { description: "Rialto on Elysium (Hyperliquid's Layer 2): HYPE and USDC on Elysium, USDC on Base, current block. Default: this install's wallet.", inputSchema: { address: z.string().optional() } }, async ({ address }) =>
     guarded(() => elyStatus(address)),
   );
-  server.registerTool("ely_token", { description: "An ERC-20 on Elysium (default: the configured Rialto token): name, supply, share at the dead address, price and deepest pool.", inputSchema: { address: z.string().optional() } }, async ({ address }) =>
+  server.registerTool("ely_token", { description: "An ERC-20 on Elysium (default: the Rialto token): name, supply, share at the dead address, price and deepest pool.", inputSchema: { address: z.string().optional() } }, async ({ address }) =>
     guarded(() => elyToken(address)),
   );
   server.registerTool("ely_trades", { description: "Recent trades of a token on its deepest Elysium pool: buys and sells, USD size, price, last hour totals.", inputSchema: { address: z.string().optional(), limit: z.number().optional() } }, async ({ address, limit }) =>

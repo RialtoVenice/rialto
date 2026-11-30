@@ -13,7 +13,7 @@ export const Route = createFileRoute("/docs")({
   component: Docs,
 });
 
-const TARBALL = `${PRIMARY_ORIGIN}/downloads/rialto-kit-0.15.0.tgz`;
+const TARBALL = `${PRIMARY_ORIGIN}/downloads/rialto-kit-0.15.1.tgz`;
 
 const COMMANDS: [string, string][] = [
   ["rialto ely init", "Create the wallet (or show it). The private key stays in ~/.rialto/config.json, mode 600."],
@@ -23,7 +23,7 @@ const COMMANDS: [string, string][] = [
   ["rialto ely fund <usdc>", "Turn USDC on Elysium into Venice credit: Relay to Base, then Venice's x402 top-up. Venice's minimum is 5 on arrival; the kit raises the amount when the bridge cost would leave it short. Needs HYPE for gas."],
   ["rialto ely bridge <usdc> --yes", "The first leg alone: USDC from Elysium to Base, same wallet. Keeps USDC on Base for x402 payments."],
   ["rialto ely pay <url> [-X POST] [-d body] [--max usdc] [--dry-run]", "Fetch a URL and pay in USDC on Base if it answers 402 with that option. --dry-run shows the price without paying."],
-  ["rialto ely config token <address>", "Set the Rialto token once its address is published. RIALTO_ELYSIUM_TOKEN overrides it."],
+  ["rialto ely config token <address>", "Point the token commands at another address. Default: the Rialto token. RIALTO_ELYSIUM_TOKEN overrides it."],
   ["rialto ely token [address]", "An ERC-20 on Elysium: name, supply, share at the dead address, price and deepest pool."],
   ["rialto ely trades [address] [-l 20]", "Recent trades on the deepest pool: buys and sells, USD size, price, last hour totals."],
   ["rialto ely send <to> <amount> --yes [--hype]", "Send USDC (default) or HYPE from this wallet on Elysium. Irreversible."],
@@ -106,13 +106,13 @@ function Docs() {
         </div>
 
         <H2 id="token">The token</H2>
-        <p className="mt-3 text-ink-2">The Rialto token on Elysium has no published address yet. Once it is printed on the home page, set it in the kit and the token commands read it by default: name and supply from the chain, price and the deepest pool, the trade tape. Until then they take any token address as argument.</p>
+        <p className="mt-3 text-ink-2">The Rialto token on Elysium is <code className="font-mono text-ink">0x9B0fAE00a044Acf03dC171Fc0C7695689811ee4a</code>, live since November 30, 2026: 1,000,000,000 created, 18 decimals. Since kit 0.15.1 the token commands read it by default: name and supply from the chain, price and the deepest pool, the trade tape once the pool is listed. They take any other token address as argument.</p>
         <div className="mt-3 space-y-2">
-          <CopyCommand command="rialto ely config token <address>" />
           <CopyCommand command="rialto ely token" />
+          <CopyCommand command="rialto ely token <another address>" />
           <CopyCommand command="rialto ely trades -l 25" />
         </div>
-        <p className="mt-3 text-sm text-ink-2">Supply and balances come from the Elysium RPC; set <code className="font-mono text-ink">RIALTO_RPC_ELYSIUM</code> for a private endpoint. Prices and trades come from GeckoTerminal.</p>
+        <p className="mt-3 text-sm text-ink-2">Supply and balances come from the Elysium RPC; set <code className="font-mono text-ink">RIALTO_RPC_ELYSIUM</code> for a private endpoint. Prices and trades come from GeckoTerminal, or from DexScreener while a new pool is not listed there yet. Holders are replayed from the transfer logs on the site: <code className="font-mono text-ink">/api/ely/holders</code>.</p>
 
         <H2 id="mcp">MCP for coding agents</H2>
         <p className="mt-3 text-ink-2">The local MCP server exposes the Elysium tools and Venice inference to Claude Code, Cursor, Codex or any MCP client. Reads are free; funding, bridging, sends and payments are marked so the agent asks first.</p>

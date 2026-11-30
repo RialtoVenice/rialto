@@ -11,7 +11,7 @@
  * Reads talk to the public RPC; prices and the trade tape come from GeckoTerminal.
  */
 import { erc20Abi, formatEther, formatUnits, isAddress, parseEther, parseUnits, type Address, type Hex } from "viem";
-import { BASE_CHAIN_ID, BASE_USDC_ADDRESS, BASE_USDC_EIP712, ELYSIUM_CHAIN_ID, ELYSIUM_EXPLORER, ELYSIUM_USDC_ADDRESS, GECKOTERMINAL_API, GECKOTERMINAL_ELYSIUM, RELAY_API, USDC_DECIMALS } from "./chains.js";
+import { BASE_CHAIN_ID, BASE_USDC_ADDRESS, BASE_USDC_EIP712, ELYSIUM_CHAIN_ID, ELYSIUM_EXPLORER, ELYSIUM_USDC_ADDRESS, GECKOTERMINAL_API, GECKOTERMINAL_ELYSIUM, RELAY_API, RIALTO_ELYSIUM_TOKEN, USDC_DECIMALS } from "./chains.js";
 import { resolveConfig } from "./config.js";
 import { recordReceipt, settlementSignature, signedTodayUsdc } from "./receipts.js";
 import { topUp, topUpRequirements } from "./venice.js";
@@ -21,10 +21,9 @@ import { parsePaymentRequired, signUsdgPayment, type PaymentReceipt, type Paymen
 const DEAD = "0x000000000000000000000000000000000000dEaD" as const;
 const num = (v: unknown) => (v === null || v === undefined || v === "" ? null : Number(v));
 
-/** The Rialto token on Elysium: argument, RIALTO_ELYSIUM_TOKEN, or the config file. Empty until the address is published. */
+/** The token the reads default to: argument, RIALTO_ELYSIUM_TOKEN, the config file, else the Rialto token itself. */
 export function resolveElysiumToken(token?: string): Address {
-  const v = token ?? process.env.RIALTO_ELYSIUM_TOKEN ?? resolveConfig().elysiumToken;
-  if (!v) throw new Error("No Rialto token on Elysium configured yet. Pass a token address, or run `rialto ely config token <address>` once it is published.");
+  const v = token ?? process.env.RIALTO_ELYSIUM_TOKEN ?? resolveConfig().elysiumToken ?? RIALTO_ELYSIUM_TOKEN;
   if (!isAddress(v)) throw new Error(`Not an EVM address: ${v}`);
   return v as Address;
 }
@@ -34,13 +33,13 @@ export async function elyStatus(address?: string) {
   const who = (address ?? getAccount().address) as Address;
   if (!isAddress(who)) throw new Error(`Not an EVM address: ${who}`);
   const ely = elysiumClient();
-  const cfgToken = process.env.RIALTO_ELYSIUM_TOKEN ?? resolveConfig().elysiumToken;
+  const cfgToken = resolveElysiumToken();
   const [block, hype, usdc, baseUsdc, rialto] = await Promise.all([
     ely.getBlockNumber(),
     ely.getBalance({ address: who }),
     ely.readContract({ address: ELYSIUM_USDC_ADDRESS, abi: erc20Abi, functionName: "balanceOf", args: [who] }),
     baseClient().readContract({ address: BASE_USDC_ADDRESS, abi: erc20Abi, functionName: "balanceOf", args: [who] }).catch(() => null),
-    cfgToken && isAddress(cfgToken)
+    isAddress(cfgToken)
       ? Promise.all([ely.readContract({ address: cfgToken, abi: erc20Abi, functionName: "balanceOf", args: [who] }), ely.readContract({ address: cfgToken, abi: erc20Abi, functionName: "decimals" })]).then(([b, d]) => Number(formatUnits(b, d))).catch(() => null)
       : Promise.resolve(null),
   ]);
@@ -52,7 +51,7 @@ export async function elyStatus(address?: string) {
     hype: Number(formatEther(hype)),
     usdc: Number(formatUnits(usdc, USDC_DECIMALS)),
     usdcOnBase: baseUsdc === null ? null : Number(formatUnits(baseUsdc, USDC_DECIMALS)),
-    token: cfgToken ?? null,
+    token: cfgToken,
     rialto,
     explorerUrl: `${ELYSIUM_EXPLORER}/address/${who}`,
   };
@@ -73,7 +72,11 @@ async function gecko<T>(path: string): Promise<T> {
 /** Pools that list the token on Elysium, deepest first, with the token's own USD price in each. */
 async function elyPools(token: Address): Promise<{ pool: GtPool; priceUsd: number | null; isBase: boolean }[]> {
   const id = `${GECKOTERMINAL_ELYSIUM}_${token.toLowerCase()}`;
-  const d = await gecko<{ data: GtPool[] }>(`/networks/${GECKOTERMINAL_ELYSIUM}/tokens/${token}/pools?page=1`);
+  // A token GeckoTerminal has not indexed yet answers 404: that is "no pool", not a failure.
+  const d = await gecko<{ data: GtPool[] }>(`/networks/${GECKOTERMINAL_ELYSIUM}/tokens/${token}/pools?page=1`).catch((e) => {
+    if (/ 404$/.test((e as Error).message)) return { data: [] as GtPool[] };
+    throw e;
+  });
   return d.data
     .map((pool) => {
       const isBase = pool.relationships.base_token.data.id === id;
@@ -82,7 +85,17 @@ async function elyPools(token: Address): Promise<{ pool: GtPool; priceUsd: numbe
     .sort((a, b) => Number(b.pool.attributes.reserve_in_usd ?? 0) - Number(a.pool.attributes.reserve_in_usd ?? 0));
 }
 
-/** An ERC-20 on Elysium (default: the configured Rialto token): identity and supply from the chain, price and deepest pool. */
+type DexPair = { chainId: string; dexId: string; labels?: string[]; url: string; pairAddress: string; baseToken: { address: string; symbol: string }; quoteToken: { symbol: string }; priceUsd?: string; txns?: { h1?: { buys: number; sells: number } }; volume?: { h24?: number }; liquidity?: { usd?: number } };
+
+/** The deepest pair DexScreener lists for the token on Elysium, or null. Used while GeckoTerminal has not indexed a new pool. */
+async function dexPair(token: Address): Promise<DexPair | null> {
+  const res = await fetch(`https://api.dexscreener.com/latest/dex/tokens/${token}`, { headers: { accept: "application/json" }, signal: AbortSignal.timeout(15_000) });
+  if (!res.ok) throw new Error(`DexScreener ${res.status}`);
+  const d = (await res.json()) as { pairs?: DexPair[] | null };
+  return (d.pairs ?? []).filter((x) => x.chainId === GECKOTERMINAL_ELYSIUM && x.baseToken.address.toLowerCase() === token.toLowerCase()).sort((a, b) => (b.liquidity?.usd ?? 0) - (a.liquidity?.usd ?? 0))[0] ?? null;
+}
+
+/** An ERC-20 on Elysium (default: the Rialto token): identity and supply from the chain, price and deepest pool. */
 export async function elyToken(tokenIn?: string) {
   const token = resolveElysiumToken(tokenIn);
   const ely = elysiumClient();
@@ -91,15 +104,24 @@ export async function elyToken(tokenIn?: string) {
   const dead = await ely.readContract({ address: token, abi: erc20Abi, functionName: "balanceOf", args: [DEAD] }).catch(() => 0n);
   const supply = Number(formatUnits(supplyRaw, decimals));
   const atDead = Number(formatUnits(dead, decimals));
-  let market: { priceUsd: number | null; fdvUsd: number | null; liquidityUsd: number | null; volume24hUsd: number | null; pool: { name: string; address: string; dex: string } | null } = { priceUsd: null, fdvUsd: null, liquidityUsd: null, volume24hUsd: null, pool: null };
+  let market: { priceUsd: number | null; fdvUsd: number | null; liquidityUsd: number | null; volume24hUsd: number | null; pool: { name: string; address: string; dex: string } | null; lastHour?: { buys: number; sells: number }; chartUrl?: string; priceSource: "geckoterminal" | "dexscreener" | null } = { priceUsd: null, fdvUsd: null, liquidityUsd: null, volume24hUsd: null, pool: null, priceSource: null };
   try {
     const best = (await elyPools(token))[0];
     if (best) {
       const a = best.pool.attributes;
-      market = { priceUsd: best.priceUsd, fdvUsd: best.priceUsd !== null ? Math.round(best.priceUsd * supply * 100) / 100 : null, liquidityUsd: num(a.reserve_in_usd), volume24hUsd: num(a.volume_usd?.h24), pool: { name: a.name, address: a.address, dex: best.pool.relationships.dex?.data?.id ?? "" } };
+      market = { priceUsd: best.priceUsd, fdvUsd: best.priceUsd !== null ? Math.round(best.priceUsd * supply * 100) / 100 : null, liquidityUsd: num(a.reserve_in_usd), volume24hUsd: num(a.volume_usd?.h24), pool: { name: a.name, address: a.address, dex: best.pool.relationships.dex?.data?.id ?? "" }, priceSource: "geckoterminal" };
     }
   } catch {
     /* unlisted or rate limited */
+  }
+  if (market.priceUsd === null) {
+    try {
+      const dex = await dexPair(token);
+      const price = num(dex?.priceUsd);
+      if (dex && price !== null) market = { priceUsd: price, fdvUsd: Math.round(price * supply * 100) / 100, liquidityUsd: dex.liquidity?.usd ?? null, volume24hUsd: dex.volume?.h24 ?? null, pool: { name: `${dex.baseToken.symbol} / ${dex.quoteToken.symbol}`, address: dex.pairAddress, dex: [dex.dexId, ...(dex.labels ?? [])].join(" ") }, lastHour: dex.txns?.h1, chartUrl: dex.url, priceSource: "dexscreener" };
+    } catch {
+      /* no fallback price */
+    }
   }
   return {
     chain: "elysium",
@@ -119,7 +141,7 @@ export async function elyToken(tokenIn?: string) {
 export async function elyTrades(tokenIn?: string, limit = 40) {
   const token = resolveElysiumToken(tokenIn);
   const best = (await elyPools(token))[0];
-  if (!best) throw new Error(`No pool lists ${token} on GeckoTerminal yet.`);
+  if (!best) throw new Error(`GeckoTerminal does not list a pool for ${token} yet, so there is no trade tape. \`rialto ely token\` still shows price, liquidity and last-hour counts from DexScreener.`);
   const pool = best.pool.attributes.address;
   type GtTrade = { attributes: { block_timestamp: string; kind: "buy" | "sell"; volume_in_usd: string; tx_hash: string; tx_from_address: string; from_token_amount: string; to_token_amount: string; from_token_address: string; to_token_address: string; price_from_in_usd: string; price_to_in_usd: string } };
   const d = await gecko<{ data: GtTrade[] }>(`/networks/${GECKOTERMINAL_ELYSIUM}/pools/${pool}/trades?trade_volume_in_usd_greater_than=0`);
