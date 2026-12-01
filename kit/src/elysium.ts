@@ -11,7 +11,7 @@
  * Reads talk to the public RPC; prices and the trade tape come from GeckoTerminal.
  */
 import { erc20Abi, formatEther, formatUnits, isAddress, parseEther, parseUnits, type Address, type Hex } from "viem";
-import { BASE_CHAIN_ID, BASE_USDC_ADDRESS, BASE_USDC_EIP712, ELYSIUM_CHAIN_ID, ELYSIUM_EXPLORER, ELYSIUM_USDC_ADDRESS, GECKOTERMINAL_API, GECKOTERMINAL_ELYSIUM, RELAY_API, RIALTO_ELYSIUM_TOKEN, USDC_DECIMALS } from "./chains.js";
+import { BASE_CHAIN_ID, BASE_USDC_ADDRESS, BASE_USDC_EIP712, ELYSIUM_CHAIN_ID, ELYSIUM_EXPLORER, ELYSIUM_USDC_ADDRESS, GECKOTERMINAL_API, GECKOTERMINAL_ELYSIUM, RELAY_API, RIALTO_ELYSIUM_TOKEN, RPC_ELYSIUM, USDC_DECIMALS } from "./chains.js";
 import { resolveConfig } from "./config.js";
 import { recordReceipt, settlementSignature, signedTodayUsdc } from "./receipts.js";
 import { topUp, topUpRequirements } from "./venice.js";
@@ -154,6 +154,106 @@ export async function elyTrades(tokenIn?: string, limit = 40) {
   const lastHour = trades.filter((x) => Date.parse(x.time) >= hourAgo);
   const sum = (k: "buy" | "sell") => Math.round(lastHour.filter((x) => x.kind === k).reduce((a, x) => a + x.usd, 0) * 100) / 100;
   return { chain: "elysium", token, pool, label: best.pool.attributes.name, lastPriceUsd: trades[0]?.priceUsd ?? null, lastHour: { trades: lastHour.length, buys: lastHour.filter((x) => x.kind === "buy").length, sells: lastHour.filter((x) => x.kind === "sell").length, buyUsd: sum("buy"), sellUsd: sum("sell") }, trades: trades.slice(0, limit) };
+}
+
+const TRANSFER_TOPIC = "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef";
+const ZERO = "0x0000000000000000000000000000000000000000";
+type TransferLog = { topics: string[]; data: string; blockNumber: string; transactionHash: string };
+
+/** Transfer logs of a token for a block range. The RPC caps a response, so a refused range is split in two. */
+async function transferLogs(token: Address, from: number, to: number, depth = 0): Promise<TransferLog[]> {
+  const res = await fetch(RPC_ELYSIUM, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "eth_getLogs", params: [{ address: token, topics: [TRANSFER_TOPIC], fromBlock: `0x${from.toString(16)}`, toBlock: `0x${to.toString(16)}` }] }), signal: AbortSignal.timeout(30_000) });
+  const j = (await res.json()) as { result?: TransferLog[]; error?: { message: string } };
+  if (j.result) return j.result;
+  if (depth >= 12 || to <= from) throw new Error(`The RPC refused the transfer history (${j.error?.message ?? "no result"}). Set RIALTO_RPC_ELYSIUM to another endpoint.`);
+  const mid = Math.floor((from + to) / 2);
+  return [...(await transferLogs(token, from, mid, depth + 1)), ...(await transferLogs(token, mid + 1, to, depth + 1))];
+}
+
+type Burn = { from: string; sink: "dead" | "zero"; value: bigint; block: number; tx: string };
+
+/**
+ * Replay every Transfer of a token since block 1: an address holds what it received minus what it sent. A transfer to
+ * 0x…dEaD or to the zero address is a burn. No indexer: one eth_getLogs call when the RPC allows it, split ranges otherwise.
+ */
+async function replay(token: Address) {
+  const ely = elysiumClient();
+  const [head, decimals, supplyRaw] = await Promise.all([ely.getBlockNumber(), ely.readContract({ address: token, abi: erc20Abi, functionName: "decimals" }), ely.readContract({ address: token, abi: erc20Abi, functionName: "totalSupply" })]);
+  const logs = await transferLogs(token, 1, Number(head));
+  const balances = new Map<string, bigint>();
+  const burns: Burn[] = [];
+  for (const l of logs) {
+    if (l.topics.length < 3) continue;
+    const from = `0x${l.topics[1].slice(26)}`;
+    const to = `0x${l.topics[2].slice(26)}`;
+    const value = BigInt(l.data === "0x" ? "0x0" : l.data);
+    if (from !== ZERO) balances.set(from, (balances.get(from) ?? 0n) - value);
+    if (to !== ZERO) balances.set(to, (balances.get(to) ?? 0n) + value);
+    if ((to === ZERO || to === DEAD.toLowerCase()) && value > 0n && from !== ZERO) burns.push({ from, sink: to === ZERO ? "zero" : "dead", value, block: Number(BigInt(l.blockNumber)), tx: l.transactionHash });
+  }
+  const supply = Number(formatUnits(supplyRaw, decimals));
+  return { ely, token, decimals, supply, balances, burns, transfers: logs.length, firstBlock: logs[0] ? Number(BigInt(logs[0].blockNumber)) : null, asOfBlock: Number(head) };
+}
+
+/** Holders of a token on Elysium (default: the Rialto token), replayed from every transfer. Contracts are flagged, not hidden. */
+export async function elyHolders(tokenIn?: string, top = 20) {
+  const r = await replay(resolveElysiumToken(tokenIn));
+  const pct = (v: bigint) => (r.supply > 0 ? Math.round((Number(formatUnits(v, r.decimals)) / r.supply) * 10000) / 100 : 0);
+  const held = [...r.balances.entries()].filter(([, v]) => v > 0n).sort((a, b) => (b[1] > a[1] ? 1 : b[1] < a[1] ? -1 : 0));
+  const rows = await Promise.all(
+    held.slice(0, Math.min(Math.max(1, top), 100)).map(async ([address, v]) => {
+      const code = await r.ely.getCode({ address: address as Address }).catch(() => undefined);
+      // 0xef0100… is an EIP-7702 delegation: still a wallet with a key, not a contract.
+      const isContract = !!code && code !== "0x" && !code.startsWith("0xef0100");
+      return { address, balance: Number(formatUnits(v, r.decimals)), sharePct: pct(v), label: address === DEAD.toLowerCase() ? "dead address" : isContract ? "contract" : "wallet", explorerUrl: `${ELYSIUM_EXPLORER}/address/${address}` };
+    }),
+  );
+  return { chain: "elysium", token: r.token, holders: held.length, transfers: r.transfers, top10SharePct: Math.round(held.slice(0, 10).reduce((s, [, v]) => s + pct(v), 0) * 100) / 100, top: rows, firstBlock: r.firstBlock, asOfBlock: r.asOfBlock, fetchedAt: new Date().toISOString() };
+}
+
+/**
+ * Burns of a token on Elysium (default: the Rialto token): every transfer to 0x…dEaD or to the zero address, newest
+ * first. Sending to the dead address leaves totalSupply unchanged; the tokens can never move again.
+ */
+export async function elyBurns(tokenIn?: string, limit = 20) {
+  const r = await replay(resolveElysiumToken(tokenIn));
+  const total = r.burns.reduce((s, b) => s + b.value, 0n);
+  const last = [...r.burns].reverse().slice(0, Math.min(Math.max(1, limit), 100));
+  const times = new Map<number, string>();
+  await Promise.all([...new Set(last.map((b) => b.block))].map(async (n) => {
+    const blk = await r.ely.getBlock({ blockNumber: BigInt(n) }).catch(() => null);
+    if (blk) times.set(n, new Date(Number(blk.timestamp) * 1000).toISOString());
+  }));
+  const burned = Number(formatUnits(total, r.decimals));
+  return {
+    chain: "elysium",
+    token: r.token,
+    count: r.burns.length,
+    burners: new Set(r.burns.map((b) => b.from)).size,
+    burnedTotal: Math.round(burned * 100) / 100,
+    burnedPct: r.supply > 0 ? Math.round((burned / r.supply) * 10000) / 100 : 0,
+    supply: r.supply,
+    note: "A burn here is a transfer to the dead address or the zero address. Transfers to the dead address leave totalSupply unchanged.",
+    burns: last.map((b) => ({ amount: Number(formatUnits(b.value, r.decimals)), from: b.from, to: b.sink === "dead" ? DEAD : ZERO, block: b.block, time: times.get(b.block) ?? null, tx: b.tx, explorerUrl: `${ELYSIUM_EXPLORER}/tx/${b.tx}` })),
+    firstBlock: r.firstBlock,
+    asOfBlock: r.asOfBlock,
+    fetchedAt: new Date().toISOString(),
+  };
+}
+
+/** Burn tokens from this wallet: a transfer to 0x…dEaD (default token: Rialto). Needs HYPE for gas. Irreversible. */
+export async function elyBurn(amount: number, tokenIn?: string): Promise<{ hash: Hex; token: Address; amount: number; from: Address; to: typeof DEAD; explorerUrl: string }> {
+  if (!Number.isFinite(amount) || amount <= 0) throw new Error("amount must be a positive number");
+  const token = resolveElysiumToken(tokenIn);
+  const account = getAccount();
+  const pub = elysiumClient();
+  const [decimals, balance] = await Promise.all([pub.readContract({ address: token, abi: erc20Abi, functionName: "decimals" }), pub.readContract({ address: token, abi: erc20Abi, functionName: "balanceOf", args: [account.address] })]);
+  const value = parseUnits(String(amount), decimals);
+  if (balance < value) throw new Error(`Not enough tokens: this wallet holds ${formatUnits(balance, decimals)}, asked to burn ${amount}.`);
+  const wallet = elysiumWallet(account);
+  const hash = await wallet.writeContract({ account, chain: wallet.chain, address: token, abi: erc20Abi, functionName: "transfer", args: [DEAD, value] });
+  await pub.waitForTransactionReceipt({ hash });
+  return { hash, token, amount, from: account.address, to: DEAD, explorerUrl: `${ELYSIUM_EXPLORER}/tx/${hash}` };
 }
 
 type RelayStepItem = { status?: string; data: { from: Address; to: Address; data: Hex; value?: string | number; chainId: number; gas?: string | number }; check?: { endpoint: string; method: string } };

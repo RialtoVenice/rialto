@@ -72,7 +72,7 @@ export const getSol = createServerFn({ method: "GET" }).handler(async (): Promis
 // ---------------------------------------------------------------------------------------------
 // Elysium: everything the home page, the live page and the explorer need, in one server call.
 // ---------------------------------------------------------------------------------------------
-import { elyChain, elyHolders, elyQuote, elyTokenStats, elyTrades, publishedToken } from "./ely.server";
+import { elyBurns, elyChain, elyHolders, elyQuote, elyTokenStats, elyTrades, publishedToken } from "./ely.server";
 
 export type ElyData = {
   token: string | null;
@@ -81,6 +81,7 @@ export type ElyData = {
   stats: Awaited<ReturnType<typeof elyTokenStats>> | null;
   trades: Awaited<ReturnType<typeof elyTrades>> | null;
   holders: Awaited<ReturnType<typeof elyHolders>> | null;
+  burns: Awaited<ReturnType<typeof elyBurns>> | null;
   fetchedAt: string;
 };
 
@@ -88,6 +89,6 @@ export const getEly = createServerFn({ method: "GET" }).handler(async (): Promis
   const token = publishedToken();
   // The page never waits more than a few seconds for any source; the cache keeps the result for the next request.
   const soon = <T,>(p: Promise<T>, ms: number): Promise<T | null> => Promise.race([p.catch(() => null), new Promise<null>((r) => setTimeout(() => r(null), ms))]);
-  const [chain, quote, stats, trades, holders] = await Promise.all([soon(elyChain(), 5_000), soon(elyQuote(6), 5_000), token ? soon(elyTokenStats(token), 6_000) : null, token ? soon(elyTrades(token, 30), 6_000) : null, token ? soon(elyHolders(token, 10), 6_000) : null]);
-  return { token, chain, quote, stats, trades, holders, fetchedAt: new Date().toISOString() };
+  const [chain, quote, stats, trades, holders, burns] = await Promise.all([soon(elyChain(), 5_000), soon(elyQuote(6), 5_000), token ? soon(elyTokenStats(token), 6_000) : null, token ? soon(elyTrades(token, 30), 6_000) : null, token ? soon(elyHolders(token, 10), 6_000) : null, token ? soon(elyBurns(token, 6), 6_000) : null]);
+  return { token, chain, quote, stats, trades, holders, burns, fetchedAt: new Date().toISOString() };
 });

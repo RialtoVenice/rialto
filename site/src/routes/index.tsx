@@ -8,7 +8,7 @@ import { getEly, getOrigin, type ElyData } from "../lib/live.functions";
 import { Ticker } from "../components/ticker";
 import { ELYSIUM_CHART, ELYSIUM_EXPLORER_TOKEN, ELYSIUM_TOKEN, PRIMARY_ORIGIN, X_URL } from "../lib/site";
 
-const tarballUrl = (origin: string) => `${origin}/downloads/rialto-kit-0.15.1.tgz`;
+const tarballUrl = (origin: string) => `${origin}/downloads/rialto-kit-0.16.0.tgz`;
 
 const JSON_LD = JSON.stringify({
   "@context": "https://schema.org",
@@ -87,6 +87,8 @@ const TOOLS: { name: string; what: string }[] = [
   { name: "ely_status", what: "HYPE and USDC on Elysium, USDC on Base, current block, for any address." },
   { name: "ely_token", what: "Any ERC-20 on Elysium: name, supply, share at the dead address, price and pool." },
   { name: "ely_trades", what: "The trade tape of the deepest pool: buys, sells, USD size, last hour." },
+  { name: "ely_holders", what: "Holders replayed from every transfer: count, top holders, contracts flagged." },
+  { name: "ely_burns", what: "Every transfer to the dead address: sender, amount, time, transaction." },
   { name: "ely_quote", what: "What USDC on Elysium lands as on Base: amount, cost, time. Nothing signed." },
   { name: "ely_fund", what: "USDC on Elysium to Base, then Venice top-up. Confirmed by you first." },
   { name: "ely_bridge", what: "The first leg alone: USDC to Base, kept for x402 payments." },
@@ -114,12 +116,14 @@ function Index() {
   const caBar = <CaBar chain="Elysium" pending={CA_PENDING} address={ELYSIUM_TOKEN || undefined} explorer={ELYSIUM_TOKEN ? ELYSIUM_EXPLORER_TOKEN(ELYSIUM_TOKEN) : undefined} chart={chartUrl} />;
   const hour = ely?.trades?.lastHour ?? st?.lastHour ?? null;
   const holders = ely?.holders ?? null;
+  const burns = ely?.burns ?? null;
   const tickerItems = [
     ...(st?.priceUsd ? [{ k: "Rialto", v: usd(st.priceUsd), tone: "brick" as const }] : []),
     ...(st && st.change24hPct !== null ? [{ k: "24h", v: `${st.change24hPct > 0 ? "+" : ""}${st.change24hPct}%`, tone: st.change24hPct >= 0 ? ("up" as const) : ("down" as const) }] : []),
     ...(st?.volume24hUsd ? [{ k: "24h volume", v: `$${fmt(st.volume24hUsd)}` }] : []),
     ...(st?.liquidityUsd ? [{ k: "liquidity", v: `$${fmt(st.liquidityUsd)}` }] : []),
     ...(holders ? [{ k: "holders", v: fmt(holders.holders) }] : []),
+    ...(burns?.count ? [{ k: "burned", v: `${fmt(burns.burnedTotal)} (${burns.burnedPct}%)`, tone: "brick" as const }] : []),
     ...(hour ? [{ k: "last hour", v: `${hour.buys} buys / ${hour.sells} sells`, tone: hour.buys >= hour.sells ? ("up" as const) : ("down" as const) }] : []),
     ...(ely?.chain ? [{ k: "Elysium block", v: fmt(ely.chain.block) }] : []),
     ...(ely?.chain?.hypePriceUsd ? [{ k: "HYPE", v: `$${fmt(ely.chain.hypePriceUsd, 2)}` }] : []),
@@ -261,7 +265,7 @@ function Index() {
                   )}
                 </div>
                 {holders && (
-                  <div className="rounded-xl border border-line bg-paper p-6 lg:col-span-2">
+                  <div className={`rounded-xl border border-line bg-paper p-6 ${burns ? "" : "lg:col-span-2"}`}>
                     <p className="font-mono text-xs uppercase tracking-wider text-ink-2">Holders, replayed from every transfer</p>
                     <p className="mt-2 text-3xl font-semibold tracking-tight text-ink">{fmt(holders.holders)} <span className="text-base font-medium text-ink-2">addresses · {fmt(holders.transfers)} transfers · top 10 hold {holders.top10SharePct}%</span></p>
                     <ul className="mt-4 divide-y divide-line">
@@ -270,6 +274,34 @@ function Index() {
                       ))}
                     </ul>
                     <p className="mt-3 text-xs text-ink-2">An address holds what it received minus what it sent, counted from the first transfer (block {fmt(holders.firstBlock)}) to block {fmt(holders.asOfBlock)}. Contracts such as the liquidity pool are flagged, not hidden. Same data: /api/ely/holders</p>
+                  </div>
+                )}
+                {burns && (
+                  <div className={`rounded-xl border border-line bg-paper p-6 ${holders ? "" : "lg:col-span-2"}`}>
+                    <p className="font-mono text-xs uppercase tracking-wider text-ink-2">Burn ledger, from the chain</p>
+                    {burns.count > 0 ? (
+                      <>
+                        <p className="mt-2 text-3xl font-semibold tracking-tight text-ink tabular-nums">{fmt(burns.burnedTotal)}</p>
+                        <p className="mt-1 text-sm text-ink-2">Rialto burned · {burns.burnedPct}% of supply · {burns.count} burn{burns.count === 1 ? "" : "s"} from {burns.burners} address{burns.burners === 1 ? "" : "es"}</p>
+                        <ul className="mt-4 divide-y divide-line">
+                          {burns.burns.map((b) => (
+                            <li key={b.tx} className="py-2.5 text-sm">
+                              <div className="flex items-baseline justify-between gap-3">
+                                <span className="font-mono tabular-nums text-ink">{fmt(b.amount)} Rialto</span>
+                                <a className="r-underline font-mono text-xs text-brick" href={b.explorerUrl} target="_blank" rel="noopener" aria-label={`Burn transaction of ${fmt(b.amount)} Rialto on the explorer`}>tx</a>
+                              </div>
+                              <div className="mt-0.5 flex items-baseline justify-between gap-3 text-xs text-ink-2">
+                                <a className="r-underline font-mono" href={b.fromUrl} target="_blank" rel="noopener">{b.from.slice(0, 6)}…{b.from.slice(-4)}</a>
+                                <span className="tabular-nums">{b.time ? `${b.time.slice(0, 16).replace("T", " ")} UTC` : `block ${fmt(b.block)}`}</span>
+                              </div>
+                            </li>
+                          ))}
+                        </ul>
+                        <p className="mt-3 text-xs text-ink-2">A burn here is a transfer to 0x…dEaD: the supply figure stays at {fmt(burns.supply)}, the tokens can never move again. Every transfer to the dead or zero address since block {fmt(burns.firstBlock)} is counted. Same data: /api/ely/burns</p>
+                      </>
+                    ) : (
+                      <p className="mt-2 text-sm text-ink-2">No burn yet. Every transfer to the dead or zero address appears here, read from the chain.</p>
+                    )}
                   </div>
                 )}
               </div>
@@ -289,7 +321,7 @@ function Index() {
                 </div>
               </div>
             )}
-            <p className="mt-6 text-sm text-ink-2">Read it yourself: <code className="font-mono text-ink">rialto ely token</code> and <code className="font-mono text-ink">rialto ely trades</code> use this address by default since kit 0.15.1.</p>
+            <p className="mt-6 text-sm text-ink-2">Read it yourself: <code className="font-mono text-ink">rialto ely token</code>, <code className="font-mono text-ink">holders</code>, <code className="font-mono text-ink">burns</code> and <code className="font-mono text-ink">trades</code> use this address by default.</p>
           </div>
         </section>
 
@@ -313,6 +345,7 @@ function Index() {
           <div className="mx-auto max-w-6xl px-6 py-20">
             <h2 className="text-3xl font-semibold tracking-tight text-ink md:text-4xl">What changed</h2>
             <ul className="mt-10 divide-y divide-line border-y border-line">
+              <Change date="Dec 1, 2026" what="Kit 0.16.0: the ledger comes to Elysium. rialto ely holders replays every transfer since block 1 into holders, with contracts flagged. rialto ely burns lists every transfer to the dead or zero address: sender, amount, time, transaction. rialto ely burn sends Rialto to the dead address. The site shows the same burn ledger (/api/ely/burns) and the total on the ticker. Fixed: a wallet with an EIP-7702 delegation was labelled contract in the holder list; it is a wallet." />
               <Change date="Nov 30, 2026" what="The Rialto token is live on Elysium: 0x9B0fAE00a044Acf03dC171Fc0C7695689811ee4a, 1,000,000,000 created, first transfer in block 14,032,799 at 22:34 UTC. The site reads it from the chain: supply, and holders replayed from every transfer (/api/ely/holders). Price, liquidity and last-hour counts come from DexScreener until GeckoTerminal lists the pool. Kit 0.15.1 uses this address by default." />
               <Change date="Nov 30, 2026" what="Rialto launches on Elysium, the Layer 2 of Hyperliquid. Kit 0.15.0: rialto ely init, status, quote, bridge, fund, pay, token, trades and send. Funding goes from USDC on Elysium to Base through Relay, then Venice's own x402 top-up, inside the same wallet; x402 payments are signed in USDC on Base. The guards are unchanged: per-payment ceiling, per-tool caps, daily limit, allowlist, receipts. New: a payment that got no answer is recorded and counts against the daily limit. Not yet run with real funds: the two bridge transactions on Elysium. The token section fills in the day the address is published." />
               <Change date="Nov 13, 2026" what="Kit 0.14.0: one key, end to end. The key that pays the Venice top-up is the key that signs in and spends the credit. Also fixed: a per-tool cap larger than the per-payment ceiling used to replace it; the payer now applies the tighter of the two." />
@@ -341,7 +374,7 @@ function Index() {
           </div>
           <div className="space-y-2 text-sm">
             <p className="font-mono text-xs uppercase tracking-wider text-ink-2">Downloads</p>
-            <p><DownloadLink href="/downloads/rialto-kit-0.15.1.tgz">rialto-kit-0.15.1.tgz</DownloadLink></p>
+            <p><DownloadLink href="/downloads/rialto-kit-0.16.0.tgz">rialto-kit-0.16.0.tgz</DownloadLink></p>
             <p><DownloadLink href="/downloads/rialto-kit-source.zip">Source, zip</DownloadLink></p>
             <p><DownloadLink href="/downloads/SKILL.md">SKILL.md for agents</DownloadLink></p>
           </div>

@@ -21,7 +21,7 @@ Elysium: chain id 99901, gas in HYPE, RPC `https://rpc.elysium.kinetiq.xyz`. USD
 ## Install
 
 ```bash
-npm i -g https://rialto.casa/downloads/rialto-kit-0.15.1.tgz
+npm i -g https://rialto.casa/downloads/rialto-kit-0.16.0.tgz
 rialto ely init              # creates the wallet in ~/.rialto/config.json (mode 600)
 ```
 
@@ -44,6 +44,9 @@ Source: https://github.com/RialtoVenice/rialto
 | `rialto ely receipts [-n 20] [--since <date>]` | Every payment this kit signed, from `~/.rialto/receipts.jsonl`: totals, by host, signed today. |
 | `rialto ely token [address]` | An ERC-20 on Elysium: name, supply, share at the dead address, price and deepest pool. |
 | `rialto ely trades [address]` | Trade tape of the deepest pool, last hour totals. |
+| `rialto ely holders [address] -n 20` | Holders replayed from every transfer: count, top holders, concentration. Contracts are flagged. |
+| `rialto ely burns [address]` | Every transfer to the dead or zero address: sender, amount, time, tx, total and percent of supply. |
+| `rialto ely burn <amount> --yes` | Burn Rialto from this wallet (transfer to the dead address). Irreversible. |
 | `rialto ely config token <address>` | Point the token commands at another address. Default: the Rialto token. |
 | `rialto ely send <to> <amount> --yes [--hype]` | Send USDC or HYPE on Elysium. Irreversible. |
 | `rialto venice balance` / `ledger` / `models` / `search "<q>"` | Venice credit of the wallet that signs in, ledger entries, models, private web search. |
@@ -62,7 +65,7 @@ Local, full tools, has the wallet:
 
 Hosted, read-only, no install, no wallet on the server: `https://rialto.casa/mcp` (Streamable HTTP, stateless).
 
-Elysium tools of the local server: `ely_status`, `ely_token`, `ely_trades`, `ely_quote`, `ely_pay`, `ely_bridge`, `ely_fund`, `ely_send`, `receipts`. Venice: `venice_chat`, `venice_web_search`, `venice_models`, `venice_balance`, `venice_transactions`. Agent: `rialto_agent`.
+Elysium tools of the local server: `ely_status`, `ely_token`, `ely_trades`, `ely_holders`, `ely_burns`, `ely_burn`, `ely_quote`, `ely_pay`, `ely_bridge`, `ely_fund`, `ely_send`, `receipts`. Venice: `venice_chat`, `venice_web_search`, `venice_models`, `venice_balance`, `venice_transactions`. Agent: `rialto_agent`.
 
 ## Guardrails an agent must respect
 
@@ -75,7 +78,7 @@ All enforced locally, before any signature:
 - `payAllowlist` restricts the hosts the payer may pay. Payments go to HTTPS endpoints only, and only to an offer naming USDC on Base by its contract address.
 - The bridge refuses any step that is not a transaction on Elysium.
 - A refused tool answers with an error. Do not retry it: report it and finish with what you have.
-- `ely_fund`, `ely_bridge` and `ely_send` move real funds. Confirm with the user before calling them.
+- `ely_fund`, `ely_bridge`, `ely_send` and `ely_burn` move real funds. Confirm with the user before calling them.
 - Every payment signed is appended to `~/.rialto/receipts.jsonl`. Read it with `rialto ely receipts` or `receipts` before and after a run that pays.
 - The private key never leaves `~/.rialto/config.json` (mode 600) or `RIALTO_PRIVATE_KEY`.
 
@@ -101,6 +104,7 @@ All enforced locally, before any signature:
 - Elysium (read from the chain and Kinetiq's docs on 2026-11-30): Arbitrum Orbit settling to HyperEVM, chain id 99901, gas in HYPE. USDC at `0xb47c…0B65` has 6 decimals and no `transferWithAuthorization`.
 - Venice x402 (checked against api.venice.ai on 2026-11-30): prepaid USD ledger per wallet, top-up in USDC on Base (`eip155:8453`), minimum 5 USD, EIP-3009 authorization on `USD Coin` version `2`.
 - Relay (`api.relay.link`) lists Elysium and quotes USDC to Base in two steps, approve and deposit.
+- Holders and burns are replayed from the token's Transfer logs through the RPC (`eth_getLogs` from block 1; a refused range is split). A burn is a transfer to `0x…dEaD` or the zero address; sending to the dead address leaves `totalSupply` unchanged.
 - Prices and the trade tape come from GeckoTerminal, network `elysium`, deepest pool by USD reserves. While GeckoTerminal has not listed a new pool, `ely token` takes price, liquidity and last-hour counts from DexScreener and says so in `priceSource`.
 
 ## Verified and not verified

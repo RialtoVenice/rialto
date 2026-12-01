@@ -10,7 +10,7 @@ import { runAgent, parseToolCaps } from "./agent.js";
 import { fundVenice, bestQuote, bridgeUsdgToBase } from "./bridge.js";
 import { BASE_USDC_ADDRESS, ELYSIUM_CHAIN_ID, ELYSIUM_EXPLORER, ELYSIUM_USDC_ADDRESS, RIALTO_ELYSIUM_TOKEN, ROBINHOOD_EXPLORER, RPC_ELYSIUM, USDG_ADDRESS } from "./chains.js";
 import { activeChain, CONFIG_PATH, ensureWallet, readConfig, resolveConfig, writeConfig } from "./config.js";
-import { elyBridge, elyFund, elyQuote, elySend, elyStatus, elyToken, elyTrades, payFetchBase } from "./elysium.js";
+import { elyBridge, elyBurn, elyBurns, elyFund, elyHolders, elyQuote, elySend, elyStatus, elyToken, elyTrades, payFetchBase } from "./elysium.js";
 import { analyzeWallet, balances, chainStatus, sendUsdg } from "./hood.js";
 import { serveStdio } from "./mcp.js";
 import { findStock, stockPrice, topPools, STOCK_REGISTRY } from "./stocks.js";
@@ -537,6 +537,43 @@ ely
   .action(async (address: string | undefined, o: { limit: string }) => {
     try {
       out(await elyTrades(address, Number(o.limit)));
+    } catch (e) {
+      fail(e);
+    }
+  });
+ely
+  .command("holders [address]")
+  .description("Holders of a token on Elysium (default: the Rialto token), replayed from every transfer: count, top holders, concentration. Contracts are flagged")
+  .option("-n, --top <n>", "top holders to list", "20")
+  .action(async (address: string | undefined, o: { top: string }) => {
+    try {
+      out(await elyHolders(address, Number(o.top)));
+    } catch (e) {
+      fail(e);
+    }
+  });
+ely
+  .command("burns [address]")
+  .description("Burns of a token on Elysium (default: the Rialto token): every transfer to the dead or zero address, with sender, amount, time and tx")
+  .option("-l, --limit <n>", "burns to list, newest first", "20")
+  .action(async (address: string | undefined, o: { limit: string }) => {
+    try {
+      out(await elyBurns(address, Number(o.limit)));
+    } catch (e) {
+      fail(e);
+    }
+  });
+ely
+  .command("burn <amount>")
+  .description("Burn Rialto from this wallet on Elysium: a transfer to the dead address. Needs HYPE for gas. Irreversible")
+  .option("--token <address>", "another token than Rialto")
+  .option("--yes", "skip the confirmation line")
+  .action(async (amount: string, o: { token?: string; yes?: boolean }) => {
+    try {
+      const n = Number(amount);
+      if (!Number.isFinite(n) || n <= 0) throw new Error("amount must be a positive number");
+      if (!o.yes) throw new Error(`This sends ${n} tokens from this wallet to the dead address on Elysium and cannot be undone. Add --yes to confirm.`);
+      out(await elyBurn(n, o.token));
     } catch (e) {
       fail(e);
     }

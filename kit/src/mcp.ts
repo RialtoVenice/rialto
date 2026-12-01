@@ -10,7 +10,7 @@ import { burnRialto, chainVitals, flywheel, pulse, recentTrades, rialtoBurns, ri
 import { runAgent } from "./agent.js";
 import { fundVenice, bestQuote } from "./bridge.js";
 import { resolveConfig } from "./config.js";
-import { elyBridge, elyFund, elyQuote, elySend, elyStatus, elyToken, elyTrades, payFetchBase } from "./elysium.js";
+import { elyBridge, elyBurn, elyBurns, elyFund, elyHolders, elyQuote, elySend, elyStatus, elyToken, elyTrades, payFetchBase } from "./elysium.js";
 import { analyzeWallet, balances, chainStatus, sendUsdg } from "./hood.js";
 import { findStock, stockPrice, topPools } from "./stocks.js";
 import { balance as veniceBalance, chat, listModels, transactions, webSearch } from "./venice.js";
@@ -33,7 +33,7 @@ async function guarded<T>(fn: () => Promise<T>) {
 }
 
 export function buildServer(): McpServer {
-  const server = new McpServer({ name: "rialto", version: "0.15.1" });
+  const server = new McpServer({ name: "rialto", version: "0.16.0" });
 
   server.registerTool("rialto_wallet", { description: "The Rialto wallet address plus ETH and USDG balances on Robinhood Chain and the Venice credit balance.", inputSchema: {} }, async () =>
     guarded(async () => {
@@ -98,6 +98,15 @@ export function buildServer(): McpServer {
   );
   server.registerTool("ely_trades", { description: "Recent trades of a token on its deepest Elysium pool: buys and sells, USD size, price, last hour totals.", inputSchema: { address: z.string().optional(), limit: z.number().optional() } }, async ({ address, limit }) =>
     guarded(() => elyTrades(address, limit ?? 20)),
+  );
+  server.registerTool("ely_holders", { description: "Holders of a token on Elysium (default: the Rialto token), replayed from every transfer: count, top holders with share, concentration. Contracts such as the pool are flagged.", inputSchema: { address: z.string().optional(), top: z.number().int().min(1).max(100).optional() } }, async ({ address, top }) =>
+    guarded(() => elyHolders(address, top ?? 20)),
+  );
+  server.registerTool("ely_burns", { description: "Burns of a token on Elysium (default: the Rialto token): every transfer to the dead or zero address with sender, amount, time and tx; total and percent of supply.", inputSchema: { address: z.string().optional(), limit: z.number().int().min(1).max(100).optional() } }, async ({ address, limit }) =>
+    guarded(() => elyBurns(address, limit ?? 20)),
+  );
+  server.registerTool("ely_burn", { description: "Burn Rialto from this wallet on Elysium (a transfer to the dead address). IRREVERSIBLE: confirm with the user first.", inputSchema: { amount: z.number().positive(), token: z.string().optional() } }, async ({ amount, token }) =>
+    guarded(() => elyBurn(amount, token)),
   );
   server.registerTool("ely_quote", { description: "What an amount of USDC on Elysium lands as on Base through Relay, with cost and time. A quote only: nothing is signed.", inputSchema: { amountUsdc: z.number().positive() } }, async ({ amountUsdc }) =>
     guarded(async () => { const { quote: _raw, ...q } = await elyQuote(amountUsdc); return q; }),

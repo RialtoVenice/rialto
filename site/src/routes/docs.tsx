@@ -13,7 +13,7 @@ export const Route = createFileRoute("/docs")({
   component: Docs,
 });
 
-const TARBALL = `${PRIMARY_ORIGIN}/downloads/rialto-kit-0.15.1.tgz`;
+const TARBALL = `${PRIMARY_ORIGIN}/downloads/rialto-kit-0.16.0.tgz`;
 
 const COMMANDS: [string, string][] = [
   ["rialto ely init", "Create the wallet (or show it). The private key stays in ~/.rialto/config.json, mode 600."],
@@ -26,6 +26,9 @@ const COMMANDS: [string, string][] = [
   ["rialto ely config token <address>", "Point the token commands at another address. Default: the Rialto token. RIALTO_ELYSIUM_TOKEN overrides it."],
   ["rialto ely token [address]", "An ERC-20 on Elysium: name, supply, share at the dead address, price and deepest pool."],
   ["rialto ely trades [address] [-l 20]", "Recent trades on the deepest pool: buys and sells, USD size, price, last hour totals."],
+  ["rialto ely holders [address] [-n 20]", "Holders replayed from every transfer since block 1: count, top holders, concentration. Contracts such as the pool are flagged. No indexer."],
+  ["rialto ely burns [address] [-l 20]", "Every transfer to the dead or zero address: sender, amount, time, transaction, total and percent of supply."],
+  ["rialto ely burn <amount> --yes", "Burn Rialto from this wallet: a transfer to the dead address. The supply figure does not change; the tokens cannot move again. Irreversible."],
   ["rialto ely send <to> <amount> --yes [--hype]", "Send USDC (default) or HYPE from this wallet on Elysium. Irreversible."],
   ["rialto chat \"<prompt>\" [--model m] [--web]", "One Venice completion from the wallet's credit. --web adds private web search."],
   ["rialto venice balance", "Venice credit of the wallet that signs in. The key that holds the USDC is the key that signs in: every Venice call carries a fresh SIGN-IN-WITH-X header, so the wallet that pays the top-up is the wallet that spends it."],
@@ -109,15 +112,16 @@ function Docs() {
         <p className="mt-3 text-ink-2">The Rialto token on Elysium is <code className="font-mono text-ink">0x9B0fAE00a044Acf03dC171Fc0C7695689811ee4a</code>, live since November 30, 2026: 1,000,000,000 created, 18 decimals. Since kit 0.15.1 the token commands read it by default: name and supply from the chain, price and the deepest pool, the trade tape once the pool is listed. They take any other token address as argument.</p>
         <div className="mt-3 space-y-2">
           <CopyCommand command="rialto ely token" />
-          <CopyCommand command="rialto ely token <another address>" />
+          <CopyCommand command="rialto ely holders -n 25" />
+          <CopyCommand command="rialto ely burns" />
           <CopyCommand command="rialto ely trades -l 25" />
         </div>
-        <p className="mt-3 text-sm text-ink-2">Supply and balances come from the Elysium RPC; set <code className="font-mono text-ink">RIALTO_RPC_ELYSIUM</code> for a private endpoint. Prices and trades come from GeckoTerminal, or from DexScreener while a new pool is not listed there yet. Holders are replayed from the transfer logs on the site: <code className="font-mono text-ink">/api/ely/holders</code>.</p>
+        <p className="mt-3 text-sm text-ink-2">Supply and balances come from the Elysium RPC; set <code className="font-mono text-ink">RIALTO_RPC_ELYSIUM</code> for a private endpoint. Prices and trades come from GeckoTerminal, or from DexScreener while a new pool is not listed there yet. Holders and burns are replayed from the transfer logs, in the kit and on the site: <code className="font-mono text-ink">/api/ely/holders</code>, <code className="font-mono text-ink">/api/ely/burns</code>.</p>
 
         <H2 id="mcp">MCP for coding agents</H2>
         <p className="mt-3 text-ink-2">The local MCP server exposes the Elysium tools and Venice inference to Claude Code, Cursor, Codex or any MCP client. Reads are free; funding, bridging, sends and payments are marked so the agent asks first.</p>
         <div className="mt-3"><CopyCommand command={`{"mcpServers":{"rialto":{"command":"npx","args":["-y","${TARBALL}","mcp"]}}}`} /></div>
-        <p className="mt-3 text-sm text-ink-2">Tools: ely_status, ely_token, ely_trades, ely_quote, ely_pay, ely_bridge, ely_fund, ely_send, receipts, venice_chat, venice_web_search, rialto_agent. <code className="font-mono text-ink">rialto skill</code> prints the SKILL.md.</p>
+        <p className="mt-3 text-sm text-ink-2">Tools: ely_status, ely_token, ely_trades, ely_holders, ely_burns, ely_burn, ely_quote, ely_pay, ely_bridge, ely_fund, ely_send, receipts, venice_chat, venice_web_search, rialto_agent. <code className="font-mono text-ink">rialto skill</code> prints the SKILL.md.</p>
 
         <H2 id="guardrails">Guardrails</H2>
         <ul className="mt-3 list-disc space-y-2 pl-5 text-ink-2">

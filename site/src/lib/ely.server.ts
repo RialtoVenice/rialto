@@ -196,13 +196,15 @@ export function elyTokenStats(tokenIn?: string | null) {
 
 const TRANSFER = "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef";
 const ZERO = "0x0000000000000000000000000000000000000000";
-type Ledger = { balances: Map<string, bigint>; transfers: number; firstBlock: number | null; lastBlock: number; minted: bigint; burned: bigint };
+type TransferLog = { topics: string[]; data: string; blockNumber: string; transactionHash: string };
+type BurnEvent = { from: string; sink: "dead" | "zero"; value: bigint; block: number; tx: string };
+type Ledger = { balances: Map<string, bigint>; transfers: number; firstBlock: number | null; lastBlock: number; burns: BurnEvent[]; decimals: number; supply: number };
 const LEDGERS = new Map<string, Ledger>();
 
 /** Transfer logs of the token for a block range. The RPC caps a response, so a refused range is split in two. */
-async function transferLogs(token: Address, from: number, to: number, depth = 0): Promise<{ topics: string[]; data: string; blockNumber: string }[]> {
+async function transferLogs(token: Address, from: number, to: number, depth = 0): Promise<TransferLog[]> {
   const res = await fetch(rpcUrl(), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "eth_getLogs", params: [{ address: token, topics: [TRANSFER], fromBlock: `0x${from.toString(16)}`, toBlock: `0x${to.toString(16)}` }] }), signal: AbortSignal.timeout(25_000) });
-  const j = (await res.json()) as { result?: { topics: string[]; data: string; blockNumber: string }[]; error?: { message: string } };
+  const j = (await res.json()) as { result?: TransferLog[]; error?: { message: string } };
   if (j.result) return j.result;
   if (depth >= 12 || to <= from) throw new Error(`The RPC refused the transfer history (${j.error?.message ?? "no result"}).`);
   const mid = Math.floor((from + to) / 2);
@@ -210,43 +212,55 @@ async function transferLogs(token: Address, from: number, to: number, depth = 0)
 }
 
 /**
- * Holders of a token on Elysium (default: the Rialto token), replayed from every Transfer since its first block: an
- * address holds what it received minus what it sent. The ledger is kept in memory and only new blocks are read after
- * the first pass. Contracts (the pool, routers) are flagged, not hidden.
+ * The token's ledger, replayed from every Transfer since its first block: an address holds what it received minus what
+ * it sent, and a transfer to 0x…dEaD or to the zero address is a burn. Kept in memory; after the first pass only new
+ * blocks are read. Holders and burns are two views of this one replay.
  */
-export function elyHolders(tokenIn?: string | null, top = 10) {
-  const token = resolveToken(tokenIn);
+function syncLedger(token: Address) {
   const key = token.toLowerCase();
-  const rows = Math.min(Math.max(1, Number.isFinite(top) ? top : 10), 50);
-  return cached(`holders:${key}`, 30_000, async () => {
+  return cached(`ledger:${key}`, 30_000, async () => {
     const c = client();
     const [head, decimals, supplyRaw] = await Promise.all([c.getBlockNumber(), c.readContract({ address: token, abi: erc20Abi, functionName: "decimals" }), c.readContract({ address: token, abi: erc20Abi, functionName: "totalSupply" })]);
-    const ledger = LEDGERS.get(key) ?? { balances: new Map<string, bigint>(), transfers: 0, firstBlock: null, lastBlock: 0, minted: 0n, burned: 0n };
+    const ledger = LEDGERS.get(key) ?? { balances: new Map<string, bigint>(), transfers: 0, firstBlock: null, lastBlock: 0, burns: [], decimals, supply: 0 };
     const logs = await transferLogs(token, ledger.lastBlock + 1, Number(head));
     for (const l of logs) {
       if (l.topics.length < 3) continue;
       const from = `0x${l.topics[1].slice(26)}`;
       const to = `0x${l.topics[2].slice(26)}`;
       const value = BigInt(l.data === "0x" ? "0x0" : l.data);
-      if (from === ZERO) ledger.minted += value;
-      else ledger.balances.set(from, (ledger.balances.get(from) ?? 0n) - value);
-      if (to === ZERO) ledger.burned += value;
-      else ledger.balances.set(to, (ledger.balances.get(to) ?? 0n) + value);
+      if (from !== ZERO) ledger.balances.set(from, (ledger.balances.get(from) ?? 0n) - value);
+      if (to !== ZERO) ledger.balances.set(to, (ledger.balances.get(to) ?? 0n) + value);
+      if ((to === ZERO || to === DEAD.toLowerCase()) && value > 0n && from !== ZERO) ledger.burns.push({ from, sink: to === ZERO ? "zero" : "dead", value, block: Number(BigInt(l.blockNumber)), tx: l.transactionHash });
       ledger.transfers += 1;
       if (ledger.firstBlock === null) ledger.firstBlock = Number(BigInt(l.blockNumber));
     }
     ledger.lastBlock = Number(head);
+    ledger.decimals = decimals;
+    ledger.supply = Number(formatUnits(supplyRaw, decimals));
     LEDGERS.set(key, ledger);
-    const supply = Number(formatUnits(supplyRaw, decimals));
+    return ledger;
+  });
+}
+
+/** Holders of a token on Elysium (default: the Rialto token). Contracts (the pool, routers) are flagged, not hidden. */
+export function elyHolders(tokenIn?: string | null, top = 10) {
+  const token = resolveToken(tokenIn);
+  const rows = Math.min(Math.max(1, Number.isFinite(top) ? top : 10), 50);
+  return cached(`holders:${token.toLowerCase()}:${rows}`, 30_000, async () => {
+    const ledger = await syncLedger(token);
+    const c = client();
+    const { decimals, supply } = ledger;
     const held = [...ledger.balances.entries()].filter(([, v]) => v > 0n).sort((a, b) => (b[1] > a[1] ? 1 : b[1] < a[1] ? -1 : 0));
     const pct = (v: bigint) => (supply > 0 ? Math.round((Number(formatUnits(v, decimals)) / supply) * 10000) / 100 : 0);
-    // The contract whose balance matches the pool's token side is the liquidity, not a whale: name it.
+    // The contract whose balance matches the pool's token side is the liquidity, not a whale: name it. The pool figure
+    // comes from an indexer and lags the chain by a few trades, hence the tolerance.
     const poolSide = (await dexPairs(token).catch(() => []))[0]?.liquidity?.base ?? null;
-    const isPool = (balance: number) => poolSide !== null && poolSide > 0 && Math.abs(balance - poolSide) / poolSide < 0.02;
+    const isPool = (balance: number) => poolSide !== null && poolSide > 0 && Math.abs(balance - poolSide) / poolSide < 0.15;
     const topRows = await Promise.all(
       held.slice(0, rows).map(async ([address, v]) => {
         const code = await c.getCode({ address: address as Address }).catch(() => undefined);
-        const isContract = !!code && code !== "0x";
+        // 0xef0100… is an EIP-7702 delegation: still a wallet with a key, not a contract.
+        const isContract = !!code && code !== "0x" && !code.startsWith("0xef0100");
         const balance = Number(formatUnits(v, decimals));
         return { address, balance, sharePct: pct(v), isContract, label: address === DEAD.toLowerCase() ? "dead address" : isContract ? (isPool(balance) ? "liquidity pool" : "contract") : "wallet", explorerUrl: `${ELYSIUM_EXPLORER}/address/${address}` };
       }),
@@ -257,8 +271,43 @@ export function elyHolders(tokenIn?: string | null, top = 10) {
       holders: held.length,
       transfers: ledger.transfers,
       top10SharePct: Math.round(held.slice(0, 10).reduce((s2, [, v]) => s2 + pct(v), 0) * 100) / 100,
-      burnedToZero: Number(formatUnits(ledger.burned, decimals)),
       top: topRows,
+      firstBlock: ledger.firstBlock,
+      asOfBlock: ledger.lastBlock,
+      fetchedAt: new Date().toISOString(),
+    };
+  });
+}
+
+/**
+ * Burns of a token on Elysium (default: the Rialto token): every transfer to 0x…dEaD or to the zero address, newest
+ * first. Sending to the dead address leaves totalSupply unchanged; the tokens can never move again.
+ */
+export function elyBurns(tokenIn?: string | null, limit = 10) {
+  const token = resolveToken(tokenIn);
+  const rows = Math.min(Math.max(1, Number.isFinite(limit) ? limit : 10), 100);
+  return cached(`burns:${token.toLowerCase()}:${rows}`, 30_000, async () => {
+    const ledger = await syncLedger(token);
+    const c = client();
+    const { decimals, supply } = ledger;
+    const total = Number(formatUnits(ledger.burns.reduce((s2, b) => s2 + b.value, 0n), decimals));
+    const last = [...ledger.burns].reverse().slice(0, rows);
+    const times = new Map<number, string>();
+    await Promise.all(
+      [...new Set(last.map((b) => b.block))].map(async (n) => {
+        const blk = await cached(`blocktime:${n}`, 86_400_000, () => c.getBlock({ blockNumber: BigInt(n) })).catch(() => null);
+        if (blk) times.set(n, new Date(Number(blk.timestamp) * 1000).toISOString());
+      }),
+    );
+    return {
+      chain: "elysium",
+      token,
+      count: ledger.burns.length,
+      burners: new Set(ledger.burns.map((b) => b.from)).size,
+      burnedTotal: Math.round(total * 100) / 100,
+      burnedPct: supply > 0 ? Math.round((total / supply) * 10000) / 100 : 0,
+      supply,
+      burns: last.map((b) => ({ amount: Number(formatUnits(b.value, decimals)), from: b.from, to: b.sink === "dead" ? DEAD : ZERO, block: b.block, time: times.get(b.block) ?? null, tx: b.tx, explorerUrl: `${ELYSIUM_EXPLORER}/tx/${b.tx}`, fromUrl: `${ELYSIUM_EXPLORER}/address/${b.from}` })),
       firstBlock: ledger.firstBlock,
       asOfBlock: ledger.lastBlock,
       fetchedAt: new Date().toISOString(),

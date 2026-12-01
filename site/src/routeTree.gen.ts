@@ -59,6 +59,7 @@ import { Route as ApiElyTickerRouteImport } from './routes/api/ely/ticker'
 import { Route as ApiElyQuoteRouteImport } from './routes/api/ely/quote'
 import { Route as ApiElyHoldersRouteImport } from './routes/api/ely/holders'
 import { Route as ApiElyChainRouteImport } from './routes/api/ely/chain'
+import { Route as ApiElyBurnsRouteImport } from './routes/api/ely/burns'
 import { Route as ApiCheckAddressRouteImport } from './routes/api/check/$address'
 import { Route as ApiAccessAddressRouteImport } from './routes/api/access/$address'
 import { Route as ApiTokenWalletAddressRouteImport } from './routes/api/token/wallet/$address'
@@ -315,6 +316,11 @@ const ApiElyChainRoute = ApiElyChainRouteImport.update({
   path: '/api/ely/chain',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiElyBurnsRoute = ApiElyBurnsRouteImport.update({
+  id: '/api/ely/burns',
+  path: '/api/ely/burns',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiCheckAddressRoute = ApiCheckAddressRouteImport.update({
   id: '/api/check/$address',
   path: '/api/check/$address',
@@ -365,6 +371,7 @@ export interface FileRoutesByFullPath {
   '/api/': typeof ApiIndexRoute
   '/api/access/$address': typeof ApiAccessAddressRoute
   '/api/check/$address': typeof ApiCheckAddressRoute
+  '/api/ely/burns': typeof ApiElyBurnsRoute
   '/api/ely/chain': typeof ApiElyChainRoute
   '/api/ely/holders': typeof ApiElyHoldersRoute
   '/api/ely/quote': typeof ApiElyQuoteRoute
@@ -422,6 +429,7 @@ export interface FileRoutesByTo {
   '/api': typeof ApiIndexRoute
   '/api/access/$address': typeof ApiAccessAddressRoute
   '/api/check/$address': typeof ApiCheckAddressRoute
+  '/api/ely/burns': typeof ApiElyBurnsRoute
   '/api/ely/chain': typeof ApiElyChainRoute
   '/api/ely/holders': typeof ApiElyHoldersRoute
   '/api/ely/quote': typeof ApiElyQuoteRoute
@@ -480,6 +488,7 @@ export interface FileRoutesById {
   '/api/': typeof ApiIndexRoute
   '/api/access/$address': typeof ApiAccessAddressRoute
   '/api/check/$address': typeof ApiCheckAddressRoute
+  '/api/ely/burns': typeof ApiElyBurnsRoute
   '/api/ely/chain': typeof ApiElyChainRoute
   '/api/ely/holders': typeof ApiElyHoldersRoute
   '/api/ely/quote': typeof ApiElyQuoteRoute
@@ -539,6 +548,7 @@ export interface FileRouteTypes {
     | '/api/'
     | '/api/access/$address'
     | '/api/check/$address'
+    | '/api/ely/burns'
     | '/api/ely/chain'
     | '/api/ely/holders'
     | '/api/ely/quote'
@@ -596,6 +606,7 @@ export interface FileRouteTypes {
     | '/api'
     | '/api/access/$address'
     | '/api/check/$address'
+    | '/api/ely/burns'
     | '/api/ely/chain'
     | '/api/ely/holders'
     | '/api/ely/quote'
@@ -653,6 +664,7 @@ export interface FileRouteTypes {
     | '/api/'
     | '/api/access/$address'
     | '/api/check/$address'
+    | '/api/ely/burns'
     | '/api/ely/chain'
     | '/api/ely/holders'
     | '/api/ely/quote'
@@ -711,6 +723,7 @@ export interface RootRouteChildren {
   ApiIndexRoute: typeof ApiIndexRoute
   ApiAccessAddressRoute: typeof ApiAccessAddressRoute
   ApiCheckAddressRoute: typeof ApiCheckAddressRoute
+  ApiElyBurnsRoute: typeof ApiElyBurnsRoute
   ApiElyChainRoute: typeof ApiElyChainRoute
   ApiElyHoldersRoute: typeof ApiElyHoldersRoute
   ApiElyQuoteRoute: typeof ApiElyQuoteRoute
@@ -1097,6 +1110,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiElyChainRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/ely/burns': {
+      id: '/api/ely/burns'
+      path: '/api/ely/burns'
+      fullPath: '/api/ely/burns'
+      preLoaderRoute: typeof ApiElyBurnsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/check/$address': {
       id: '/api/check/$address'
       path: '/api/check/$address'
@@ -1159,6 +1179,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiIndexRoute: ApiIndexRoute,
   ApiAccessAddressRoute: ApiAccessAddressRoute,
   ApiCheckAddressRoute: ApiCheckAddressRoute,
+  ApiElyBurnsRoute: ApiElyBurnsRoute,
   ApiElyChainRoute: ApiElyChainRoute,
   ApiElyHoldersRoute: ApiElyHoldersRoute,
   ApiElyQuoteRoute: ApiElyQuoteRoute,

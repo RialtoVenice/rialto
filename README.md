@@ -13,7 +13,7 @@ Venice AI agent kit on Elysium, the Layer 2 of Hyperliquid, and the site that se
 ## Quick start
 
 ```bash
-npm i -g https://rialto.casa/downloads/rialto-kit-0.15.1.tgz
+npm i -g https://rialto.casa/downloads/rialto-kit-0.16.0.tgz
 rialto ely init
 rialto ely status
 rialto ely quote 6

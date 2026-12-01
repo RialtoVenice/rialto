@@ -9,7 +9,7 @@ The name is the bridge. In Venice, the Rialto crosses the Grand Canal. Here it c
 The package is not on npm yet. Install the hosted tarball, or build from this folder.
 
 ```bash
-npm i -g https://rialto.casa/downloads/rialto-kit-0.15.1.tgz
+npm i -g https://rialto.casa/downloads/rialto-kit-0.16.0.tgz
 rialto ely init                  # creates the wallet in ~/.rialto/config.json (mode 600)
 ```
 
@@ -58,6 +58,9 @@ Elysium is an Arbitrum Orbit chain that settles to HyperEVM: chain id 99901, gas
 | `rialto ely pay <url> [--dry-run] [--max <usd>]` | Fetch a URL and pay in USDC on Base if it answers 402 with that option (x402 exact scheme). |
 | `rialto ely token [address]` | An ERC-20 on Elysium (default: the Rialto token): name, supply, share at the dead address, price and deepest pool. Price from GeckoTerminal, or DexScreener while a new pool is not listed there. |
 | `rialto ely trades [address]` | Trade tape of the deepest pool: buys, sells, USD size, last hour totals. |
+| `rialto ely holders [address] -n 20` | Holders replayed from every transfer since block 1: count, top holders, concentration. Contracts are flagged. No indexer. |
+| `rialto ely burns [address]` | Every transfer to the dead or zero address: sender, amount, time, tx, total and percent of supply. |
+| `rialto ely burn <amount> --yes` | Burn Rialto from this wallet: a transfer to the dead address. Irreversible. |
 | `rialto ely config token <address>` | Point the token commands at another address. Default: the Rialto token. |
 | `rialto ely send <to> <amount> --yes [--hype]` | Send USDC or HYPE on Elysium. Irreversible. |
 | `rialto ely receipts [-n 20] [--since <date>]` | Every payment this kit signed, from the local ledger `~/.rialto/receipts.jsonl`. |
@@ -120,7 +123,7 @@ Local, full tools, has the wallet:
 { "mcpServers": { "rialto": { "command": "rialto", "args": ["mcp"] } } }
 ```
 
-Elysium tools: `ely_status`, `ely_token`, `ely_trades`, `ely_quote`, `ely_pay`, `ely_bridge`, `ely_fund`, `ely_send`, `receipts`. Venice: `venice_chat`, `venice_web_search`, `venice_models`, `venice_balance`, `venice_transactions`. Agent: `rialto_agent`.
+Elysium tools: `ely_status`, `ely_token`, `ely_trades`, `ely_holders`, `ely_burns`, `ely_burn`, `ely_quote`, `ely_pay`, `ely_bridge`, `ely_fund`, `ely_send`, `receipts`. Venice: `venice_chat`, `venice_web_search`, `venice_models`, `venice_balance`, `venice_transactions`. Agent: `rialto_agent`.
 
 Hosted, read-only, no install: `https://rialto.casa/mcp` (Streamable HTTP, stateless).
 
@@ -128,7 +131,7 @@ Hosted, read-only, no install: `https://rialto.casa/mcp` (Streamable HTTP, state
 
 | Module | Role |
 |---|---|
-| `elysium.ts` | Balances, token reads, trade tape, Relay bridge to Base, Venice funding, x402 payer on Base with its guards |
+| `elysium.ts` | Balances, token reads, trade tape, holders and burns replayed from transfer logs, Relay bridge to Base, Venice funding, x402 payer on Base with its guards |
 | `receipts.ts` | Local ledger of every payment signed, and its summary |
 | `venice.ts` | `SIGN-IN-WITH-X` auth, chat with tools, balance, ledger, models, web search, top-up on Base |
 | `agent.ts` | Budgeted reference agent: Venice function calling, per-tool caps, tools of the active chain |
